@@ -30,7 +30,7 @@ function mountRewards(router,{pool,session,wrap}){
  while(set.has(cursor.toISOString().slice(0,10))&&streak<366){streak++;cursor.setUTCDate(cursor.getUTCDate()-1);}
  return {day,week,streak,checkedIn:set.has(day),weekDays:days.filter(d=>d>=week&&d<=day).length};
  }
- router.post('/reward-check-in',session,guard,wrap(async(req,res)=>{
+ router.post(['/daily-check-in','/reward-check-in'],session,guard,wrap(async(req,res)=>{
  const result=await locked(req,async(c,id)=>{
  const cfg=await config(c),a=await activity(c,id);
  const daily=await award(c,id,'daily:'+a.day,cfg.daily);
