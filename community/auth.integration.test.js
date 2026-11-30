@@ -39,6 +39,27 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  assert.equal((await req('/login',{email,password:attacker})).status,401);
  const login=await req('/login',{email,password});assert.equal(login.status,200);assert.equal(login.data.member.role,'member');
  const session=login.data.token;
+ // Stage 3 member dashboard and points regression checks.
+ assert.equal((await req('/dashboard')).status,401);
+ const initial=await req('/dashboard',undefined,session);
+ assert.equal(initial.status,200);assert.equal(Number(initial.data.points),0);assert.equal(Number(initial.data.members),1);
+ assert.equal((await req('/daily-check-in',{},session,'https://wrong.example')).status,403);
+ const daily=await Promise.all([req('/daily-check-in',{},session),req('/daily-check-in',{},session)]);
+ assert.ok(daily.every(x=>x.status===200));assert.equal(daily.reduce((sum,x)=>sum+x.data.awarded,0),50);
+ assert.equal((await req('/daily-check-in',{},session)).data.awarded,0);
+ assert.equal((await req('/profile',{name:'Updated Owner',role:'admin'},session)).status,200);
+ assert.equal((await req('/profile',{name:' '},session)).status,400);
+ const dashboard=await req('/dashboard',undefined,session);
+ assert.equal(dashboard.status,200);assert.equal(dashboard.data.name,'Updated Owner');assert.equal(Number(dashboard.data.points),50);assert.equal(Number(dashboard.data.rank),1);assert.equal(dashboard.data.checkedIn,true);
+ assert.equal((await req('/referral',{code:dashboard.data.referralCode},session)).status,400);
+ assert.equal((await req('/referral',{code:'bad'},session)).status,400);
+ const inviter=randomUUID();
+ await pool.query("INSERT INTO community_members(id,email,password_hash,display_name,status,email_verified_at,created_at) VALUES($1,$2,$3,$4,'active',now(),now()-interval '1 day')",[inviter,'inviter@example.test','disabled','Inviter']);
+ assert.equal((await req('/referral',{code:inviter},session)).status,200);
+ assert.equal((await req('/referral',{code:inviter},session)).status,409);
+ const finalDashboard=await req('/dashboard',undefined,session);
+ assert.equal(finalDashboard.data.referred,true);assert.equal(Number(finalDashboard.data.members),2);
+
  assert.match(login.data.member.uruId,/^URU-/);
  assert.equal((await req('/me',undefined,session)).status,200);
  assert.equal((await req('/me')).status,401);
