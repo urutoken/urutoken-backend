@@ -1,0 +1,38 @@
+name: URU community authentication CI
+on:
+  push:
+    branches: [development/uru-community-v3]
+    paths:
+      - 'community/**'
+      - '.github/workflows/uru-auth-ci.yml'
+permissions:
+  contents: read
+jobs:
+  auth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: uru_test
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: uru_auth_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uru_test -d uru_auth_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      URU_LOCAL_TEST_DATABASE_URL: postgres://uru_test:disposable_ci_only@127.0.0.1:5432/uru_auth_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - run: node --test community/auth.test.js community/auth.integration.test.js
