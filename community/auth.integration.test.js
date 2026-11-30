@@ -60,6 +60,28 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  const finalDashboard=await req('/dashboard',undefined,session);
  assert.equal(finalDashboard.data.referred,true);assert.equal(Number(finalDashboard.data.members),2);
 
+ // Stage 4: rewards and policy controls.
+ assert.equal((await req('/rewards')).status,401);
+ let rewards=await req('/rewards',undefined,session);
+ assert.equal(rewards.status,200);assert.equal(rewards.data.streak,1);
+ assert.equal(rewards.data.level,'Bronze');
+ assert.equal((await req('/challenge',{kind:'invalid'},session)).status,400);
+ assert.equal((await req('/challenge',{kind:'weekly'},session)).data.eligible,false);
+ const claims=await Promise.all([req('/challenge',{kind:'daily'},session),req('/challenge',{kind:'daily'},session)]);
+ assert.ok(claims.every(x=>x.status===200));assert.equal(claims.reduce((a,x)=>a+x.data.awarded,0),20);
+ const hist=await req('/points-history',undefined,session);
+ assert.equal(hist.status,200);assert.equal(hist.data.items.length,2);
+ assert.equal((await req('/points-history?before=bad',undefined,session)).status,400);
+ const board=await req('/leaderboard',undefined,session);
+ assert.equal(board.status,200);assert.equal(Number(board.data.items[0].points),70);assert.match(board.data.items[0].alias,/^Member-/);
+ assert.equal((await req('/admin/rewards',undefined,session)).status,403);
+ assert.equal((await req('/admin/rewards',{key:'daily',points:999},session)).status,403);
+ await pool.query("UPDATE community_members SET role='admin' WHERE email=$1",[email]);
+ assert.equal((await req('/admin/rewards',{key:'daily',points:0},session)).status,400);
+ assert.equal((await req('/admin/rewards',{key:'daily',points:60},session)).status,200);
+ assert.equal((await req('/admin/rewards',undefined,session)).data.daily,60);
+ assert.equal(Number((await pool.query('SELECT count(*) AS n FROM community_reward_audit')).rows[0].n),1);
+ await pool.query("UPDATE community_members SET role='member' WHERE email=$1",[email]);
  assert.match(login.data.member.uruId,/^URU-/);
  assert.equal((await req('/me',undefined,session)).status,200);
  assert.equal((await req('/me')).status,401);
