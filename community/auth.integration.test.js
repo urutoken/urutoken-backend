@@ -1,0 +1,66 @@
+// Run only against a disposable local PostgreSQL database. Never use cloud credentials.
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {randomUUID}=require('node:crypto');
+const {Pool}=require('pg');
+const express=require('express');
+const {createAuthRouter}=require('./auth');
+test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
+ const url=new URL(process.env.URU_LOCAL_TEST_DATABASE_URL||'postgres://localhost:5432/uru_auth_test');
+ if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname)||url.pathname!=='/uru_auth_test'||url.search||url.hash)throw Error('Dedicated local test database required');
+ const schema='test_'+randomUUID().replaceAll('-','');
+ const root=new Pool({connectionString:url.href});
+ let pool,server;
+ try{
+ await root.query('CREATE SCHEMA '+schema);
+ pool=new Pool({connectionString:url.href,options:'-c search_path='+schema});
+ for(const file of ['001_schema.sql','002_auth.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
+ const mail=[];
+ const origin='https://staging.example.test';
+ const app=express();app.use(express.json({limit:'16kb'}));
+ app.use(createAuthRouter({pool,origin,sendMail:async m=>{mail.push(m)}}));
+ server=app.listen(0,'127.0.0.1');
+ await new Promise((resolve,reject)=>{server.once('listening',resolve);server.once('error',reject)});
+ const base='http://127.0.0.1:'+server.address().port;
+ async function req(route,body,session,source=origin){
+ const headers={Origin:source};if(body!==undefined)headers['Content-Type']='application/json';if(session)headers.Authorization='Bearer '+session;
+ const response=await fetch(base+route,{method:body===undefined?'GET':'POST',headers,...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const result=await response.text();return {status:response.status,data:response.headers.get('content-type')?.includes('application/json')?JSON.parse(result):result};
+ }
+ const email='member@example.test',attacker='attacker-password-123',password='owner-password-123',newPassword='reset-password-123';
+ assert.equal((await req('/register',{email,password:attacker,name:'Attacker',role:'admin'})).status,200);
+ const verify=mail.at(-1).token;
+ assert.equal((await req('/login',{email,password:attacker})).status,401);
+ assert.equal((await req('/verify',{token:verify})).status,400);
+ assert.equal((await req('/verify',{token:verify,password,name:'Owner',role:'admin'})).status,200);
+ assert.equal((await req('/verify',{token:verify,password,name:'Owner'})).status,400);
+ assert.equal((await req('/login',{email,password:attacker})).status,401);
+ const login=await req('/login',{email,password});assert.equal(login.status,200);assert.equal(login.data.member.role,'member');
+ const session=login.data.token;
+ assert.match(login.data.member.uruId,/^URU-/);
+ assert.equal((await req('/me',undefined,session)).status,200);
+ assert.equal((await req('/me')).status,401);
+ assert.equal((await req('/admin/check',undefined,session)).status,403);
+ await pool.query("UPDATE community_members SET role='admin' WHERE email=$1",[email]);
+ assert.equal((await req('/admin/check',undefined,session)).status,200);
+ await pool.query("UPDATE community_members SET role='member' WHERE email=$1",[email]);
+ assert.equal((await req('/logout',{},session,'https://wrong.example')).status,403);
+ assert.equal((await req('/forgot-password',{email})).status,200);
+ const reset=mail.at(-1).token;
+ assert.equal((await req('/reset-password',{token:reset,password:newPassword})).status,200);
+ assert.equal((await req('/reset-password',{token:reset,password:newPassword})).status,400);
+ assert.equal((await req('/me',undefined,session)).status,401);
+ const second=await req('/login',{email,password:newPassword});assert.equal(second.status,200);
+ assert.equal((await req('/logout',{},second.data.token)).status,200);
+ assert.equal((await req('/me',undefined,second.data.token)).status,401);
+ const third=await req('/login',{email,password:newPassword});assert.equal(third.status,200);
+ await pool.query("UPDATE community_members SET status='suspended' WHERE email=$1",[email]);
+ assert.equal((await req('/me',undefined,third.data.token)).status,401);
+ }finally{
+ if(server)await new Promise(resolve=>server.close(resolve));
+ if(pool)await pool.end();
+ await root.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');await root.end();
+ }
+});
