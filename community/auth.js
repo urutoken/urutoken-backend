@@ -12,7 +12,7 @@ async function passwordHash(p) {
  return salt+':'+key.toString('hex');
 }
 async function passwordMatches(p, stored) {
- if (!validPassword(p) || !/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(stored)) return false;
+ if (!validPassword(p) || typeof stored !== 'string' || !/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(stored)) return false;
  const [salt,key] = stored.split(':');
  const derived = await scrypt(p,salt,64,{N:32768,r:8,p:1,maxmem:64*1024*1024});
  return crypto.timingSafeEqual(derived,Buffer.from(key,'hex'));
@@ -54,21 +54,24 @@ function createAuthRouter({pool,sendMail,origin}) {
    req.communityMember=r.rows[0]; req.sessionHash=hash(raw); next();
  });
  router.post('/register',limit,wrap(async(req,res)=>{
-   const email=normalizeEmail(req.body?.email),p=req.body?.password,n=req.body?.name;
-   if(!email||!validPassword(p)||typeof n!=='string'||!n.trim()||n.trim().length>80) return res.sendStatus(400);
-   const r=await pool.query('INSERT INTO community_members(id,email,password_hash,display_name) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING RETURNING id',[crypto.randomUUID(),email,await passwordHash(p),n.trim()]);
-   if(r.rowCount) await issue(r.rows[0].id,email,'verify');
+   const email=normalizeEmail(req.body?.email);
+   if(!email)return res.sendStatus(400);
+   // Pending accounts have no usable password; activation sets credentials.
+   const r=await pool.query("INSERT INTO community_members(id,email,password_hash,display_name) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING RETURNING id",[crypto.randomUUID(),email,'disabled','Pending member']);
+   if(r.rowCount)await issue(r.rows[0].id,email,'verify');
    ok(res);
  }));
  router.post('/resend-verification',limit,wrap(async(req,res)=>{
-   const email=normalizeEmail(req.body?.email); if(!email) return res.sendStatus(400);
+   const email=normalizeEmail(req.body?.email);if(!email)return res.sendStatus(400);
    const r=await pool.query("SELECT id FROM community_members WHERE email=$1 AND status='pending'",[email]);
-   if(r.rowCount) await issue(r.rows[0].id,email,'verify'); ok(res);
+   if(r.rowCount)await issue(r.rows[0].id,email,'verify');ok(res);
  }));
  router.post('/verify',limit,wrap(async(req,res)=>{
-   const raw=req.body?.token;if(!validToken(raw))return res.sendStatus(400);
+   const raw=req.body?.token,p=req.body?.password,n=req.body?.name;
+   if(!validToken(raw)||!validPassword(p)||typeof n!=='string'||!n.trim()||n.trim().length>80)return res.sendStatus(400);
+   const newHash=await passwordHash(p);
    const r=await pool.query(`WITH consumed AS (DELETE FROM community_auth_tokens WHERE token_hash=$1 AND purpose='verify' AND expires_at>now() RETURNING member_id)
-     UPDATE community_members SET status='active',email_verified_at=now() WHERE id IN (SELECT member_id FROM consumed) AND status='pending' RETURNING id`,[hash(raw)]);
+     UPDATE community_members SET status='active',email_verified_at=now(),password_hash=$2,display_name=$3,role='member' WHERE id IN (SELECT member_id FROM consumed) AND status='pending' RETURNING id`,[hash(raw),newHash,n.trim()]);
    if(!r.rowCount)return res.sendStatus(400);ok(res);
  }));
  router.post('/login',limit,wrap(async(req,res)=>{
