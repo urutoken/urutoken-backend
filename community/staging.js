@@ -15,6 +15,12 @@ function mountCommunity(app,env=process.env){
    const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.COMMUNITY_EMAIL_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:env.COMMUNITY_EMAIL_FROM,to:[email],subject,text:subject+' (expires in 30 minutes): '+link}),signal:AbortSignal.timeout(10000)});
    if(!response.ok)throw new Error('Email delivery rejected');
  };
+ const path=require('node:path');
+ const express=require('express');
+ const ui=path.join(__dirname,'ui');
+ app.use('/community',(req,res,next)=>{res.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");res.set('Referrer-Policy','no-referrer');res.set('X-Content-Type-Options','nosniff');res.set('Cache-Control','no-store');next();});
+ app.get(['/community','/community/','/community/verify','/community/reset'],(req,res)=>res.sendFile(path.join(ui,'index.html')));
+ app.use('/community',express.static(ui,{index:false,dotfiles:'deny'}));
  app.use('/api/community/auth',createAuthRouter({pool,sendMail,origin:origin.origin}));
  return true;
 }
