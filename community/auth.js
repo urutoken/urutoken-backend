@@ -46,7 +46,8 @@ function createAuthRouter({pool,sendMail,origin}) {
    await sendMail({email,purpose,token:raw});
  }
  const session=wrap(async(req,res,next)=>{
-   const raw=(req.get('authorization')||'').replace(/^Bearer /,'');
+   const header=req.get('authorization')||'';
+   const raw=header.startsWith('Bearer ')?header.slice(7):'';
    if(!validToken(raw)) return res.sendStatus(401);
    const r=await pool.query(`SELECT m.id,m.display_name,m.role FROM community_sessions s JOIN community_members m ON m.id=s.member_id WHERE s.token_hash=$1 AND s.expires_at>now() AND m.status='active' AND m.email_verified_at IS NOT NULL`,[hash(raw)]);
    if(!r.rowCount) return res.sendStatus(401);
@@ -72,12 +73,19 @@ function createAuthRouter({pool,sendMail,origin}) {
  }));
  router.post('/login',limit,wrap(async(req,res)=>{
    const email=normalizeEmail(req.body?.email),p=req.body?.password;if(!email||!validPassword(p))return res.sendStatus(401);
-   const r=await pool.query('SELECT * FROM community_members WHERE email=$1',[email]);
+   const r=await pool.query('SELECT id,display_name,role,status,email_verified_at,password_hash FROM community_members WHERE email=$1',[email]);
    const m=r.rows[0];const dummy='0'.repeat(32)+':'+ '0'.repeat(128);
    const matches=await passwordMatches(p,m?.password_hash||dummy);
    if(!matches||!m||m.status!=='active'||!m.email_verified_at)return res.sendStatus(401);
    const raw=token();
-   await pool.query("INSERT INTO community_sessions(token_hash,member_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",[hash(raw),m.id]);
+   const c=await pool.connect();
+   try {
+     await c.query('BEGIN');
+     const locked=await c.query("SELECT id FROM community_members WHERE id=$1 AND password_hash=$2 AND status='active' AND email_verified_at IS NOT NULL FOR UPDATE",[m.id,m.password_hash]);
+     if(!locked.rowCount){await c.query('ROLLBACK');return res.sendStatus(401);}
+     await c.query("INSERT INTO community_sessions(token_hash,member_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",[hash(raw),m.id]);
+     await c.query('COMMIT');
+   } catch(e){await c.query('ROLLBACK');throw e;} finally{c.release();}
    res.json({token:raw,expiresIn:28800,member:publicMember(m)});
  }));
  router.post('/forgot-password',limit,wrap(async(req,res)=>{
