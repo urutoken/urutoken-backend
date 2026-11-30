@@ -1,0 +1,21 @@
+// Explicit opt-in. Dedicated staging DB; never falls back to DATABASE_URL.
+const {Pool}=require('pg');
+const {createAuthRouter}=require('./auth');
+function mountCommunity(app,env=process.env){
+ if(env.COMMUNITY_AUTH_ENABLED!=='true')return false;
+ if(env.COMMUNITY_ENV!=='staging')throw new Error('Community auth is staging only');
+ if(!env.COMMUNITY_DATABASE_URL||env.COMMUNITY_DATABASE_URL===env.DATABASE_URL)throw new Error('Dedicated staging database required');
+ const origin=new URL(env.COMMUNITY_ORIGIN);
+ if(origin.protocol!=='https:'||origin.origin!==env.COMMUNITY_ORIGIN||['urutoken.com','www.urutoken.com'].includes(origin.hostname))throw new Error('Staging HTTPS origin required');
+ if(!env.COMMUNITY_EMAIL_API_KEY||!env.COMMUNITY_EMAIL_FROM)throw new Error('Email configuration required');
+ const pool=new Pool({connectionString:env.COMMUNITY_DATABASE_URL,ssl:{rejectUnauthorized:true,...(env.COMMUNITY_DB_CA?{ca:env.COMMUNITY_DB_CA}:{})}});
+ const sendMail=async({email,purpose,token})=>{
+   const subject=purpose==='verify'?'Verify your URU account':'Reset your URU password';
+   const link=origin.origin+'/community/'+(purpose==='verify'?'verify':'reset')+'#token='+token;
+   const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.COMMUNITY_EMAIL_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:env.COMMUNITY_EMAIL_FROM,to:[email],subject,text:subject+' (expires in 30 minutes): '+link}),signal:AbortSignal.timeout(10000)});
+   if(!response.ok)throw new Error('Email delivery rejected');
+ };
+ app.use('/api/community/auth',createAuthRouter({pool,sendMail,origin:origin.origin}));
+ return true;
+}
+module.exports={mountCommunity};
