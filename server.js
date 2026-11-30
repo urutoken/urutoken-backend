@@ -11,6 +11,8 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: "10mb" }));
 
+require("./community/staging").mountCommunity(app);
+
 app.use("/api/buy", buyRoutes);
 app.use("/api/user", userRoutes);
 const provider = new ethers.JsonRpcProvider(process.env.RPC_URL);
