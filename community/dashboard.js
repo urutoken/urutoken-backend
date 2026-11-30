@@ -15,12 +15,6 @@ function mountDashboard(router,{pool,session,wrap}){
  const d=r.rows[0];
  res.json({uruId:'URU-'+id.toUpperCase(),name:d.display_name,joinedAt:d.created_at,points:d.points,rank:d.rank,members:d.members,checkedIn:d.checked_in,referrals:d.referrals,referred:d.referred,referralCode:id});
  }));
- router.post('/daily-check-in',session,wrap(async(req,res)=>{
- const r=await pool.query(`INSERT INTO community_points(member_id,event_key,points)
- SELECT id,'daily:'||to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD'),50 FROM community_members WHERE id=$1 AND status='active' AND email_verified_at IS NOT NULL
- ON CONFLICT(member_id,event_key) DO NOTHING RETURNING id`,[req.communityMember.id]);
- res.json({awarded:r.rowCount?50:0});
- }));
  router.post('/profile',session,wrap(async(req,res)=>{
  const name=req.body?.name;
  if(typeof name!=='string'||!name.trim()||name.trim().length>80)return res.sendStatus(400);
