@@ -56,10 +56,16 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  await page.setViewportSize({width,height:900});
  await signIn('member');
  assert.equal(await page.locator('#adminPanel').isVisible(),false);
+ assert.equal(await page.locator('#complianceAdmin').isVisible(),false);
+ assert.match(await page.locator('#complianceStatus').textContent(),/Presale unavailable/);
+ await page.locator('#complianceRequest input[name=adult]').check();
+ await page.locator('#complianceRequest button').click();
+ await waitText('#status',v=>v==='Information request recorded; verification unavailable.');
+ await capture('compliance-member-'+width);
  if(width===1440){await page.locator('#checkin').click();await waitText('#points',v=>Number(v)>0);}
  await capture('member-'+width);
  await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
- await signIn('admin');assert.ok(await page.locator('#adminPanel').isVisible());await capture('admin-'+width);
+ await signIn('admin');assert.ok(await page.locator('#adminPanel').isVisible());assert.ok(await page.locator('#complianceAdmin').isVisible());assert.match(await page.locator('#complianceQueue').textContent(),/pending/);await capture('admin-'+width);await capture('compliance-admin-'+width);
  await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
  await page.goto(base+'/community/treasury/');
  await waitText('#liqStatus',v=>v==='No verified blockchain snapshot available.');
