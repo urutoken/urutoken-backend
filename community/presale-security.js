@@ -49,7 +49,7 @@ async function verifyPurchase(provider,presaleAddress,input){
 }
 async function savePurchase(pool,p){
  const values=[p.wallet,p.currency,p.amount,p.usd_value,p.tokens,p.tx_hash,p.status];
- const result=await pool.query('INSERT INTO purchases(wallet,currency,amount,usd_value,tokens,tx_hash,status) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(tx_hash) DO NOTHING RETURNING tx_hash',values);
+ const result=await pool.query('INSERT INTO purchases(wallet,currency,amount,usd_value,tokens,tx_hash,status) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING tx_hash',values);
  if(result.rowCount)return {created:true};
  const existing=await pool.query('SELECT tx_hash FROM purchases WHERE lower(tx_hash)=$1 AND lower(wallet)=$2 AND currency=$3 AND amount::numeric=$4::numeric AND usd_value::numeric=$5::numeric AND tokens::numeric=$6::numeric AND status=$7',[p.tx_hash,p.wallet,p.currency,p.amount,p.usd_value,p.tokens,p.status]);
  if(existing.rowCount!==1)reject(409,'Existing purchase requires reconciliation');
