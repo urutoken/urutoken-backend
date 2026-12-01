@@ -16,7 +16,7 @@ async function api(route,body){
  if(!r.ok){if(r.status===401&&session){session='';showAccess();}throw Error('Request failed ('+r.status+'). Check your details or try again.');}
  return r.json();
 }
-function showAccess(){ clearCompliance(); $('utilityStats').replaceChildren();$('utilityAdmin').replaceChildren();$('utilityAdmin').hidden=true;clearAdmin();$('announcements').replaceChildren();refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
+function showAccess(){ clearWallet(); clearCompliance(); $('utilityStats').replaceChildren();$('utilityAdmin').replaceChildren();$('utilityAdmin').hidden=true;clearAdmin();$('announcements').replaceChildren();refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
 async function refresh(){
  const version=++refreshVersion;
  const [dashboard,rewards,history,board,member]=await Promise.all(['dashboard','rewards','points-history','leaderboard','me'].map(route=>api(route)));
@@ -35,6 +35,7 @@ async function refresh(){
  await loadAnnouncements(version);
  await loadUtility(member.role,version);
  await loadCompliance(member.role,version);
+ await loadWallet(version);
  if(version!==refreshVersion)return;
  if(member.role==='admin'){const cfg=await api('admin/rewards');if(version!==refreshVersion)return;$('currentConfig').textContent=Object.entries(cfg).map(([k,v])=>k+': '+v).join(' · ');$('rewardAdmin').hidden=false;await loadAdmin();}
  syncControls();
@@ -128,3 +129,22 @@ async function loadCompliance(role,version){
 action('complianceRequest',async()=>{await api('compliance/request',{adultAcknowledgement:$('complianceRequest').elements.adult.checked});await refresh();message('Information request recorded; verification unavailable.');},'submit');
 action('complianceWithdraw',async()=>{await api('compliance/withdraw',{});await refresh();message('Information request withdrawn.');});
 action('complianceReview',async()=>{await api('admin/compliance/review',fields($('complianceReview')));await refresh();message('Review recorded; approval unavailable.');},'submit');
+
+function clearWallet(){ $('walletStatus').textContent='Not linked.';$('walletUnlink').reset();$('walletUnlink').hidden=true;$('walletConnect').hidden=false; }
+async function loadWallet(version){const r=await api('wallet');if(version!==refreshVersion)return;clearWallet();if(r.link){$('walletStatus').textContent='Verified: '+r.link.wallet;$('walletConnect').hidden=true;$('walletUnlink').hidden=false;}}
+action('walletConnect',async()=>{
+ const active=session,p=window.ethereum;
+ if(!p||typeof p.request!=='function')throw Error('Open this page in a compatible Ethereum wallet browser.');
+ const accounts=await p.request({method:'eth_requestAccounts'});
+ if(active!==session||!active)throw Error('Session changed.');
+ const wallet=accounts?.[0];if(typeof wallet!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(wallet))throw Error('No valid wallet selected.');
+ if(await p.request({method:'eth_chainId'})!=='0x1')throw Error('Select Ethereum mainnet in your wallet. No transaction is needed.');
+ if(active!==session)throw Error('Session changed.');
+ const c=await api('wallet/challenge',{wallet});
+ if(active!==session)throw Error('Session changed.');
+ const hex='0x'+Array.from(new TextEncoder().encode(c.message),b=>b.toString(16).padStart(2,'0')).join('');
+ const signature=await p.request({method:'personal_sign',params:[hex,wallet]});
+ if(active!==session)throw Error('Session changed.');
+ await api('wallet/verify',{nonce:c.nonce,signature});await refresh();message('Wallet ownership verified.');
+});
+action('walletUnlink',async()=>{const f=$('walletUnlink'),password=f.elements.password.value;f.reset();await api('wallet/unlink',{password});await refresh();message('Wallet unlinked.');},'submit');
