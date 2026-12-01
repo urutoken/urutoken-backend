@@ -63,6 +63,13 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  assert.equal(linked.data.link.wallet,signer.address.toLowerCase());
  assert.equal(linked.data.presaleEligible,false);
  assert.equal(linked.data.historyAvailable,false);
+ assert.equal((await req('/wallet/unlink',{password:'incorrect-password'},session)).status,403);
+ assert.equal((await req('/wallet/challenge',{wallet:other.address},session)).status,409);
+ assert.equal((await req('/wallet/unlink',{password},session,'https://wrong.example')).status,403);
+ assert.equal((await req('/wallet/unlink',{password},session)).status,200);
+ assert.equal((await req('/wallet',undefined,session)).data.link,null);
+ assert.equal((await req('/wallet/verify',proof,session)).status,409);
+
  // Stage 3 member dashboard and points regression checks.
  assert.equal((await req('/dashboard')).status,401);
  const initial=await req('/dashboard',undefined,session);
