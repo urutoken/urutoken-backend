@@ -73,3 +73,25 @@ jobs:
           name: uru-local-demo-screenshots
           path: preview-screenshots/
           retention-days: 1
+
+  windows-launcher:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Check PowerShell launcher syntax and batch entrypoint
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'community/start-preview.ps1').Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { throw ($errors | Out-String) }
+          if ((Get-Content community/start-preview.cmd -Raw) -notmatch 'start-preview\.ps1') { throw 'Missing launcher entrypoint' }
+          node --check community/local-preview.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host 'Windows syntax checks only; Docker runtime not exercised.'
