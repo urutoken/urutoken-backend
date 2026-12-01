@@ -16,7 +16,7 @@ async function api(route,body){
  if(!r.ok){if(r.status===401&&session){session='';showAccess();}throw Error('Request failed ('+r.status+'). Check your details or try again.');}
  return r.json();
 }
-function showAccess(){clearAdmin();$('announcements').replaceChildren();refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
+function showAccess(){ $('utilityStats').replaceChildren();$('utilityAdmin').replaceChildren();$('utilityAdmin').hidden=true;clearAdmin();$('announcements').replaceChildren();refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
 async function refresh(){
  const version=++refreshVersion;
  const [dashboard,rewards,history,board,member]=await Promise.all(['dashboard','rewards','points-history','leaderboard','me'].map(route=>api(route)));
@@ -33,6 +33,7 @@ async function refresh(){
  $('rewardAdmin').hidden=true;$('currentConfig').textContent='';
  clearAdmin();
  await loadAnnouncements(version);
+ await loadUtility(member.role,version);
  if(version!==refreshVersion)return;
  if(member.role==='admin'){const cfg=await api('admin/rewards');if(version!==refreshVersion)return;$('currentConfig').textContent=Object.entries(cfg).map(([k,v])=>k+': '+v).join(' · ');$('rewardAdmin').hidden=false;await loadAdmin();}
  syncControls();
@@ -106,3 +107,7 @@ action('adminPublish',async()=>{if(!confirm('Publish this announcement to verifi
 action('adminArchive',async()=>{await api('admin/announcement-archive',fields($('adminArchive')));await loadAnnouncements();await loadAdmin();message('Announcement archived.');},'submit');
 action('adminReload',loadAdmin);
 action('adminExport',async()=>{if(!confirm('Export the limited member report to this device? Keep it confidential.'))return;const r=await api('admin/export',{});const u=URL.createObjectURL(new Blob([r.csv],{type:'text/csv;charset=utf-8'}));try{const a=document.createElement('a');a.href=u;a.download='uru-members.csv';a.click();}finally{URL.revokeObjectURL(u);}await loadAdmin();message('CSV report generated.');});
+
+async function loadUtility(role,version){const r=await api('utility');if(version!==refreshVersion)return;const el=$('utilityStats');el.replaceChildren();for(const s of r.services)line(el,s.name+' · '+s.launchDays+' recorded launch days');const a=$('utilityAdmin');a.replaceChildren();a.hidden=true;if(role==='admin'){const x=await api('admin/utility');if(version!==refreshVersion)return;line(a,'Utility launch requests · last 30 days','h3');for(const s of x.items)line(a,s.service+' · '+s.launch_days+' launch days · '+s.members+' members');a.hidden=false;}}
+async function launchUtility(service){const urls={kunju:'https://wa.me/arivonlearning',maths:'https://game.arivonlearning.com'};const r=await api('utility/launch',{service});if(r.url!==urls[service])throw Error('Unexpected destination');const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Continue to '+service;const el=$('utilityStats');el.append(a);a.focus();message('Launch request recorded. Select Continue to open the service.');}
+action('launchKunju',()=>launchUtility('kunju'));action('launchMaths',()=>launchUtility('maths'));
