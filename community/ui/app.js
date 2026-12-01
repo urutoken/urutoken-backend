@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-let session='',data=null,linkToken='',rewardState=null,historyCursor=null,refreshVersion=0;
+let session='',data=null,linkToken='',rewardState=null,historyCursor=null,refreshVersion=0,adminOffset=null,adminQuery={},adminVersion=0;
 const pending=new Set();
 const fragment=new URLSearchParams(location.hash.slice(1));linkToken=fragment.get('token')||'';
 const invitation=new URLSearchParams(location.search).get('ref')||'';
@@ -16,7 +16,7 @@ async function api(route,body){
  if(!r.ok){if(r.status===401&&session){session='';showAccess();}throw Error('Request failed ('+r.status+'). Check your details or try again.');}
  return r.json();
 }
-function showAccess(){refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
+function showAccess(){clearAdmin();$('announcements').replaceChildren();refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
 async function refresh(){
  const version=++refreshVersion;
  const [dashboard,rewards,history,board,member]=await Promise.all(['dashboard','rewards','points-history','leaderboard','me'].map(route=>api(route)));
@@ -31,7 +31,10 @@ async function refresh(){
  renderList('leaderboard',board.items.map(x=>'#'+x.rank+' '+x.alias+' — '+x.points+' points'));
  renderHistory(history,false);
  $('rewardAdmin').hidden=true;$('currentConfig').textContent='';
- if(member.role==='admin'){const cfg=await api('admin/rewards');if(version!==refreshVersion)return;$('currentConfig').textContent=Object.entries(cfg).map(([k,v])=>k+': '+v).join(' · ');$('rewardAdmin').hidden=false;}
+ clearAdmin();
+ await loadAnnouncements(version);
+ if(version!==refreshVersion)return;
+ if(member.role==='admin'){const cfg=await api('admin/rewards');if(version!==refreshVersion)return;$('currentConfig').textContent=Object.entries(cfg).map(([k,v])=>k+': '+v).join(' · ');$('rewardAdmin').hidden=false;await loadAdmin();}
  syncControls();
 }
 function renderList(id,items,append=false){const list=$(id);if(!append)list.replaceChildren();for(const text of items){const li=document.createElement('li');li.textContent=text;list.append(li);}}
@@ -63,3 +66,43 @@ for(const kind of ['daily','weekly'])action(kind+'Challenge',async()=>{const r=a
 action('referralReward',async()=>{const r=await api('referral-reward',{});await refresh();message(r.awarded?r.awarded+' referral points added.':'No eligible unclaimed referral rewards.');});
 action('moreHistory',async()=>{const cursor=historyCursor,version=refreshVersion;if(!cursor)return;const r=await api('points-history?before='+encodeURIComponent(cursor));if(version===refreshVersion)renderHistory(r,true);});
 action('rewardConfig',async()=>{const f=fields($('rewardConfig'));if(f.points==='')throw Error('Enter points.');await api('admin/rewards',{key:f.key,points:Number(f.points)});await refresh();message('Reward policy saved.');},'submit');
+
+function clearAdmin(){
+ adminVersion++;adminOffset=null;adminQuery={};$('adminPanel').hidden=true;
+ for(const id of ['adminStats','adminGrowth','adminMembers','adminAudit'])$(id).replaceChildren();
+ for(const id of ['adminSearch','adminStatus','adminPublish','adminArchive'])$(id).reset();
+}
+function line(parent,text,tag='p'){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;}
+async function loadAnnouncements(version=refreshVersion){
+ const r=await api('announcements');if(version!==refreshVersion)return;
+ const box=$('announcements');box.replaceChildren();
+ if(!r.items.length)line(box,'No announcements yet.');
+ for(const x of r.items){const a=document.createElement('div');a.className='admin-row';line(a,x.title,'h3');line(a,x.body);line(a,'#'+x.id+' · '+new Date(x.published_at).toLocaleString(),'small');box.append(a);}
+}
+async function loadMembers(append=false){
+ const version=adminVersion,qs=new URLSearchParams({...adminQuery,offset:String(append?adminOffset:0)});
+ const r=await api('admin/members?'+qs);if(version!==adminVersion)return;
+ const box=$('adminMembers');if(!append)box.replaceChildren();
+ for(const m of r.items){const a=document.createElement('div');a.className='admin-row';line(a,m.display_name+' · '+m.status,'h3');line(a,m.email);line(a,'ID: '+m.id,'small');line(a,m.role+' · '+m.points+' points · '+m.referrals+' referrals');
+ if(m.rate_limit_flag)line(a,'Review flag: reward request limit exceeded. Not proof of abuse.');
+ if(m.role!=='admin'&&m.email_verified_at&&m.status!=='pending'){const b=document.createElement('button');b.type='button';b.textContent='Select '+(m.status==='active'?'suspension':'reactivation');b.addEventListener('click',()=>{const f=$('adminStatus');f.elements.id.value=m.id;f.elements.status.value=m.status==='active'?'suspended':'active';f.elements.reason.focus();});a.append(b);}box.append(a);}
+ adminOffset=r.next;$('adminMore').disabled=adminOffset===null;
+}
+async function loadAdmin(){
+ const version=++adminVersion;
+ try{
+ const [r,a]=await Promise.all([api('admin/analytics'),api('admin/audit')]);if(version!==adminVersion)return;
+ const labels={total:'All accounts',verified_active:'Verified active accounts',pending:'Pending verification',suspended:'Suspended',registrations_24h:'Registrations · 24h',registrations_7d:'Registrations · 7d',registrations_30d:'Registrations · 30d',engaged_7d:'Checked in · 7d',referrals:'Recorded referrals',issued_points:'Issued points',rewarded_referrals:'Rewarded referrals'};
+ const box=$('adminStats');box.replaceChildren();for(const [key,value] of Object.entries(r.stats)){const card=document.createElement('div');card.className='admin-row';line(card,labels[key]||key,'small');line(card,value,'h2');box.append(card);}
+ const growth=$('adminGrowth');growth.replaceChildren();const max=Math.max(1,...r.growth.map(x=>Number(x.registrations)));for(const d of r.growth){const row=document.createElement('div');row.className='growth-row';line(row,d.day,'span');const bar=document.createElement('progress');bar.max=max;bar.value=Number(d.registrations);bar.setAttribute('aria-label',d.day+' registrations');row.append(bar);line(row,d.registrations,'span');growth.append(row);}
+ const log=$('adminAudit');log.replaceChildren();line(log,'Recent admin actions','h3');for(const x of a.items)line(log,new Date(x.created_at).toLocaleString()+' · '+x.action+' · '+(x.target_id||'')+' · '+JSON.stringify(x.detail));line(log,'Reward policy changes','h3');for(const x of a.rewards)line(log,new Date(x.created_at).toLocaleString()+' · '+x.key+': '+x.old_points+' → '+x.new_points);
+ await loadMembers();if(version===adminVersion)$('adminPanel').hidden=false;
+ }catch(e){clearAdmin();throw e;}
+}
+action('adminSearch',async()=>{adminQuery=fields($('adminSearch'));adminVersion++;await loadMembers();},'submit');
+action('adminMore',async()=>{if(adminOffset!==null)await loadMembers(true);$('adminMore').disabled=adminOffset===null;});
+action('adminStatus',async()=>{const f=fields($('adminStatus'));if(!confirm('Apply '+f.status+' to this community account? Existing sessions will be revoked.'))return;await api('admin/member-status',f);$('adminStatus').reset();await loadAdmin();message('Account status updated.');},'submit');
+action('adminPublish',async()=>{if(!confirm('Publish this announcement to verified community members?'))return;await api('admin/announcements',fields($('adminPublish')));$('adminPublish').reset();await loadAnnouncements();await loadAdmin();message('Announcement published.');},'submit');
+action('adminArchive',async()=>{await api('admin/announcement-archive',fields($('adminArchive')));await loadAnnouncements();await loadAdmin();message('Announcement archived.');},'submit');
+action('adminReload',loadAdmin);
+action('adminExport',async()=>{if(!confirm('Export the limited member report to this device? Keep it confidential.'))return;const r=await api('admin/export',{});const u=URL.createObjectURL(new Blob([r.csv],{type:'text/csv;charset=utf-8'}));try{const a=document.createElement('a');a.href=u;a.download='uru-members.csv';a.click();}finally{URL.revokeObjectURL(u);}await loadAdmin();message('CSV report generated.');});
