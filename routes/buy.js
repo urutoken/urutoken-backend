@@ -8,6 +8,7 @@ if(rpc)rpc.timeout=8000;
 const provider=rpc?new ethers.JsonRpcProvider(rpc,undefined,{batchMaxCount:1}):null;
 router.post('/',require('../community/payment-guard').paymentGuard(),async(req,res)=>{
  try{
+ if(!require('../community/compliance').eligibility().eligible)return res.status(503).json({success:false,error:'Presale compliance not operational'});
  if(!provider)return res.status(503).json({success:false,error:'Verification unavailable'});
  const purchase=await verifyPurchase(provider,process.env.PRESALE_CONTRACT_ADDRESS,req.body);
  const result=await savePurchase(pool,purchase);
