@@ -40,6 +40,14 @@ function mountTreasury(app,env=process.env){
  if(!pending)pending=snapshot(provider,env.COMMUNITY_TREASURY_SAFE_ADDRESS).catch(()=>({...documented(),status:'unavailable'})).then(x=>{cached=x;until=Date.now()+60000;return x;}).finally(()=>{pending=null;});
  res.json(await pending);
  });
+ const {liquiditySnapshot,empty}=require('./liquidity');
+ let liquidityCache=null,liquidityUntil=0,liquidityPending=null;
+ app.get('/api/community/liquidity',async(req,res)=>{
+ res.set('Cache-Control','no-store');
+ if(Date.now()<liquidityUntil&&liquidityCache)return res.json(liquidityCache);
+ if(!liquidityPending)liquidityPending=liquiditySnapshot(provider).catch(()=>empty('unavailable')).then(x=>{liquidityCache=x;liquidityUntil=Date.now()+60000;return x;}).finally(()=>{liquidityPending=null;});
+ res.json(await liquidityPending);
+ });
  app.use('/community/treasury',(req,res,next)=>{res.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");res.set('Referrer-Policy','no-referrer');res.set('X-Content-Type-Options','nosniff');next();});
  const dir=path.join(__dirname,'treasury-ui');
  app.get(['/community/treasury','/community/treasury/'],(req,res)=>res.sendFile(path.join(dir,'index.html')));
