@@ -4,6 +4,7 @@ on:
     branches: [development/uru-community-v3]
     paths:
       - 'community/**'
+      - 'routes/**'
       - '.github/workflows/uru-auth-ci.yml'
 permissions:
   contents: read
@@ -35,5 +36,5 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
-      - run: find community -name '*.js' -print0 | xargs -0 -r -n 1 node --check
-      - run: node --test community/auth.test.js community/auth.integration.test.js community/treasury.test.js
+      - run: find community routes -name '*.js' -print0 | xargs -0 -r -n 1 node --check
+      - run: node --test community/auth.test.js community/auth.integration.test.js community/treasury.test.js community/presale-security.test.js
