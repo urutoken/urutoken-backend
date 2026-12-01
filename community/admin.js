@@ -20,7 +20,7 @@ function mountAdmin(router,{pool,session,wrap}){
  (SELECT COALESCE(sum(points),0) FROM community_points) AS issued_points,
  (SELECT count(*) FROM community_points WHERE event_key LIKE 'referral:%') AS rewarded_referrals FROM community_members`;
  router.get('/admin/analytics',session,admin,wrap(async(req,res)=>{
- const [stats,growth]=await Promise.all([pool.query(statsSql),pool.query(`SELECT to_char(d,'YYYY-MM-DD') day,(SELECT count(*) FROM community_members WHERE created_at>=d AT TIME ZONE 'UTC' AND created_at<(d+interval '1 day') AT TIME ZONE 'UTC') registrations FROM generate_series(date_trunc('day',now() AT TIME ZONE 'UTC')-interval '29 days',date_trunc('day',now() AT TIME ZONE 'UTC'),interval '1 day') d`)]);
+ const [stats,growth]=await Promise.all([pool.query(statsSql),pool.query(`SELECT to_char(g.day_start,'YYYY-MM-DD') AS "day", (SELECT count(*) FROM community_members WHERE created_at >= (g.day_start AT TIME ZONE 'UTC') AND created_at < ((g.day_start + interval '1 day') AT TIME ZONE 'UTC')) AS registrations FROM generate_series(date_trunc('day',now() AT TIME ZONE 'UTC')-interval '29 days',date_trunc('day',now() AT TIME ZONE 'UTC'),interval '1 day') AS g(day_start) ORDER BY g.day_start`)]);
  res.json({stats:stats.rows[0],growth:growth.rows});
  }));
  router.get('/admin/members',session,admin,wrap(async(req,res)=>{
