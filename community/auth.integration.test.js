@@ -16,7 +16,7 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  try{
  await root.query('CREATE SCHEMA '+schema);
  pool=new Pool({connectionString:url.href,options:'-c search_path='+schema});
- for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
+ for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
  const mail=[];
  const origin='https://staging.example.test';
  const app=express();app.use(express.json({limit:'16kb'}));
@@ -113,6 +113,23 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  await pool.query("INSERT INTO community_auth_limits(key,hits,expires_at) VALUES($1,20,now()+interval '1 minute') ON CONFLICT(key) DO UPDATE SET hits=20,expires_at=now()+interval '1 minute'",['reward:'+memberId]);
  assert.equal((await req('/reward-check-in',{},session)).status,429);
  await pool.query('DELETE FROM community_auth_limits WHERE key=$1',['reward:'+memberId]);
+ // Stage 6: isolated utility access, no educational data or rewards.
+ assert.equal((await req('/utility')).status,401);
+ const utilities=await req('/utility',undefined,session);assert.equal(utilities.status,200);assert.equal(utilities.data.services.length,2);
+ assert.ok(utilities.data.services.every(x=>!x.sso&&!x.verifiedActivity&&!x.rewards&&x.launchDays===0));
+ assert.equal((await req('/utility/launch',{service:'https://evil.example'},session)).status,400);
+ assert.equal((await req('/utility/launch',{service:'kunju'},session,'https://wrong.example')).status,403);
+ const utilityBalance=await req('/dashboard',undefined,session);
+ const launches=await Promise.all([req('/utility/launch',{service:'maths'},session),req('/utility/launch',{service:'maths'},session)]);
+ assert.ok(launches.every(x=>x.status===200&&x.data.url==='https://game.arivonlearning.com'));
+ const usage=await req('/utility',undefined,session);assert.equal(usage.data.services.find(x=>x.id==='maths').launchDays,1);
+ assert.equal((await req('/utility/sso',{service:'maths'},session)).status,503);
+ assert.equal((await req('/utility/verified-activity',{service:'maths',points:999},session)).status,503);
+ assert.equal((await req('/dashboard',undefined,session)).data.points,utilityBalance.data.points);
+ assert.equal((await req('/admin/utility',undefined,session)).status,403);
+ await pool.query("UPDATE community_members SET role='admin' WHERE id=$1",[memberId]);
+ const utilityStats=await req('/admin/utility',undefined,session);assert.equal(utilityStats.status,200);assert.equal(utilityStats.data.items[0].launch_days,1);
+ await pool.query("UPDATE community_members SET role='member' WHERE id=$1",[memberId]);
  // Stage 5 administration: deny members, verify audited actions and session revocation.
  assert.equal((await req('/admin/analytics')).status,401);
  for(const route of ['admin/analytics','admin/members','admin/audit'])assert.equal((await req('/'+route,undefined,session)).status,403);
