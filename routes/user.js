@@ -1,39 +1,4 @@
-const express = require("express");
-const pool = require("../db");
-
-const router = express.Router();
-
-router.get("/:wallet", async (req, res) => {
-  try {
-    const wallet = req.params.wallet.toLowerCase();
-
-    // ✅ FIXED: transactions → purchases
-    const purchases = await pool.query(
-      `SELECT * FROM purchases 
-       WHERE LOWER(wallet) = $1 
-       ORDER BY created_at DESC`,
-      [wallet]
-    );
-
-    // ✅ FIXED: transactions → purchases
-    const totals = await pool.query(
-      `SELECT 
-        COALESCE(SUM(tokens::numeric),0) AS total_purchased,
-        COALESCE(SUM(usd_value::numeric),0) AS total_usd_spent
-       FROM purchases
-       WHERE LOWER(wallet) = $1`,
-      [wallet]
-    );
-
-    res.json({
-      wallet,
-      purchases: purchases.rows,
-      totals: totals.rows[0],
-    });
-  } catch (error) {
-    console.error("User route error:", error);
-    res.status(500).json({ error: "Server error" });
-  }
-});
-
-module.exports = router;
+// Fail closed until wallet ownership authentication is independently implemented.
+const router=require('express').Router();
+router.get('/:wallet',(req,res)=>{res.set('Cache-Control','no-store');res.status(403).json({error:'Private purchase history requires verified wallet ownership'});});
+module.exports=router;
