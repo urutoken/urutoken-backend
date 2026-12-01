@@ -39,3 +39,37 @@ jobs:
       - run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - run: find community routes -name '*.js' -print0 | xargs -0 -r -n 1 node --check
       - run: node --test community/auth.test.js community/auth.integration.test.js community/treasury.test.js community/presale-security.test.js community/advanced-security.test.js community/liquidity.test.js
+
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: uru_preview
+          POSTGRES_PASSWORD: uru_local_preview_only
+          POSTGRES_DB: uru_preview
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -U uru_preview -d uru_preview"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false --no-save playwright@1.51.1
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: node --test community/local-preview.browser.test.js
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: uru-local-demo-screenshots
+          path: preview-screenshots/
+          retention-days: 1
