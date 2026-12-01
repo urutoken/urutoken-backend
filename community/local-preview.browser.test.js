@@ -1,0 +1,80 @@
+// Stage 11D: actual local HTTP server, disposable PostgreSQL, Chromium.
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {spawn}=require('node:child_process');
+const {mkdir}=require('node:fs/promises');
+const {chromium}=require('playwright');
+const base='http://127.0.0.1:8765';
+const headers={Origin:base,'Content-Type':'application/json'};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+test('local preview runtime and browser verification',{timeout:120000},async()=>{
+ const child=spawn(process.execPath,['community/local-preview.js'],{env:{PATH:process.env.PATH||'',SystemRoot:process.env.SystemRoot||''},stdio:['ignore','pipe','pipe']});
+ let output='',errors='',browser;child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>errors+=b);
+ const exited=new Promise(resolve=>child.once('exit',resolve));
+ try{
+ for(let i=0;i<100&&!/admin login:/.test(output);i++){if(child.exitCode!==null)throw Error('Preview exited: '+errors);await sleep(250);}
+ const credentials=Object.fromEntries([...output.matchAll(/(member|admin) login: ([^ ]+) \/ ([a-f0-9]{36})/g)].map(m=>[m[1],{email:m[2],password:m[3]}]));
+ assert.ok(credentials.member&&credentials.admin,'Both demo accounts must start');
+ const post=(url,body,extra={})=>fetch(base+url,{method:'POST',headers:{...headers,...extra},body:JSON.stringify(body)});
+ const auth='/api/community/auth';
+ assert.equal((await post('/api/buy',{})).status,503);
+ assert.equal((await fetch(base+'/api/user/example')).status,503);
+ assert.equal((await post(auth+'/register',{email:'external@invalid.example'})).status,400);
+ assert.equal((await post(auth+'/login',credentials.member,{Origin:'https://wrong.example'})).status,403);
+ const member=await (await post(auth+'/login',credentials.member)).json();
+ assert.ok(member.token);
+ const bearer={Authorization:'Bearer '+member.token};
+ assert.equal((await fetch(base+auth+'/admin/check',{headers:bearer})).status,403);
+ const compliance=await fetch(base+auth+'/compliance',{headers:bearer});
+ assert.equal(compliance.status,200);
+ assert.equal((await compliance.json()).eligible,false);
+ assert.equal((await post(auth+'/register',{email:'browser@example.test'})).status,200);
+ const inbox=await (await fetch(base+'/preview-mail')).json();
+ const verify=inbox.find(x=>x.email==='browser@example.test'&&x.purpose==='verify');
+ assert.ok(verify&&verify.link.startsWith(base+'/community/verify#token='));
+ await mkdir('preview-screenshots',{recursive:true});
+ browser=await chromium.launch({headless:true});
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const page=await context.newPage();const failures=[];
+ page.on('pageerror',e=>failures.push(e.message));
+ page.on('console',m=>{if(m.type()==='error')failures.push(m.text());});
+ await context.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
+ async function signIn(role){
+ await page.goto(base+'/community/');
+ await page.locator('#login input[name=email]').fill(credentials[role].email);
+ await page.locator('#login input[name=password]').fill(credentials[role].password);
+ await page.locator('#login button').click();
+ await page.waitForFunction(()=>document.getElementById('status').textContent==='Signed in.');
+ assert.ok(await page.locator('#dashboard').isVisible());
+ assert.ok((await page.locator('#uid').textContent()).startsWith('URU-'));
+ }
+ async function capture(name){assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow: '+name);await page.screenshot({path:'preview-screenshots/'+name+'.png',fullPage:true});}
+ for(const width of [1440,390]){
+ await page.setViewportSize({width,height:900});
+ await signIn('member');
+ assert.equal(await page.locator('#adminPanel').isVisible(),false);
+ if(width===1440){await page.locator('#checkin').click();await page.waitForFunction(()=>Number(document.getElementById('points').textContent)>0);}
+ await capture('member-'+width);
+ await page.locator('#logout').click();await page.waitForFunction(()=>!document.getElementById('access').hidden);
+ await signIn('admin');assert.ok(await page.locator('#adminPanel').isVisible());await capture('admin-'+width);
+ await page.locator('#logout').click();await page.waitForFunction(()=>!document.getElementById('access').hidden);
+ await page.goto(base+'/community/treasury/');
+ await page.waitForFunction(()=>document.getElementById('liqStatus').textContent==='No verified blockchain snapshot available.');
+ assert.match(await page.locator('#status').textContent(),/Documentation only/);
+ await capture('treasury-liquidity-'+width);
+ }
+ await page.goto(verify.link);
+ await page.locator('#activate input[name=name]').fill('Browser Test');
+ await page.locator('#activate input[name=password]').fill('local-browser-test-password');
+ await page.locator('#activate button').click();
+ await page.waitForFunction(()=>document.getElementById('status').textContent==='Account activated. Sign in.');
+ assert.equal((await post(auth+'/forgot-password',{email:'browser@example.test'})).status,200);
+ const reset=(await (await fetch(base+'/preview-mail')).json()).find(x=>x.email==='browser@example.test'&&x.purpose==='reset');
+ assert.ok(reset);await page.goto(reset.link);
+ await page.locator('#reset input[name=password]').fill('local-browser-reset-password');
+ await page.locator('#reset button').click();
+ await page.waitForFunction(()=>document.getElementById('status').textContent==='Password updated. Sign in.');
+ assert.equal((await post(auth+'/login',{email:'browser@example.test',password:'local-browser-reset-password'})).status,200);
+ assert.deepEqual(failures,[]);
+ }finally{if(browser)await browser.close();child.kill('SIGTERM');await Promise.race([exited,sleep(4000)]);if(child.exitCode===null)child.kill('SIGKILL');}
+});
