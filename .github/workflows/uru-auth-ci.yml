@@ -35,5 +35,5 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
-      - run: find community -name '*.js' -exec node --check {} +
+      - run: find community -name '*.js' -print0 | xargs -0 -r -n 1 node --check
       - run: node --test community/auth.test.js community/auth.integration.test.js community/treasury.test.js
