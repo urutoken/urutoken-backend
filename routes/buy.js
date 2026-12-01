@@ -3,8 +3,10 @@ const {ethers}=require('ethers');
 const pool=require('../db');
 const {verifyPurchase,savePurchase,VerificationError}=require('../community/presale-security');
 const router=express.Router();
-const provider=process.env.RPC_URL?new ethers.JsonRpcProvider(process.env.RPC_URL):null;
-router.post('/',async(req,res)=>{
+const rpc=process.env.RPC_URL?new ethers.FetchRequest(process.env.RPC_URL):null;
+if(rpc)rpc.timeout=8000;
+const provider=rpc?new ethers.JsonRpcProvider(rpc,undefined,{batchMaxCount:1}):null;
+router.post('/',require('../community/payment-guard').paymentGuard(),async(req,res)=>{
  try{
  if(!provider)return res.status(503).json({success:false,error:'Verification unavailable'});
  const purchase=await verifyPurchase(provider,process.env.PRESALE_CONTRACT_ADDRESS,req.body);
