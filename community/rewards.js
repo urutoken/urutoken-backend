@@ -57,7 +57,7 @@ function mountRewards(router,{pool,session,wrap}){
  const cfg=await config(c);
  const r=await c.query(`SELECT r.referred_id FROM community_referrals r JOIN community_members m ON m.id=r.referred_id
  WHERE r.referrer_id=$1 AND m.status='active' AND m.email_verified_at<=now()-interval '7 days'
- AND (SELECT count(*) FROM community_points p WHERE p.member_id=m.id AND p.event_key ~ '^daily:[0-9]{4}-[0-9]{2}-[0-9]{2}
+ AND (SELECT count(*) FROM community_points p WHERE p.member_id=m.id AND p.event_key ~ '^daily:[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND p.created_at>=m.email_verified_at)>=3
  AND NOT EXISTS(SELECT 1 FROM community_points p WHERE p.member_id=$1 AND p.event_key='referral:'||r.referred_id::text)
  ORDER BY r.created_at LIMIT 20`,[id]);
  let awarded=0;for(const row of r.rows)awarded+=await award(c,id,'referral:'+row.referred_id,cfg.referral);return {awarded};
@@ -65,29 +65,7 @@ function mountRewards(router,{pool,session,wrap}){
  }));
  router.get('/points-history',session,wrap(async(req,res)=>{
  const before=req.query.before;if(before!==undefined&&(typeof before!=='string'||!/^\d{1,18}$/.test(before)))return res.sendStatus(400);
- const r=await pool.query('SELECT id,CASE WHEN event_key LIKE 'referral:%' THEN 'referral' ELSE event_key END AS event_key,points,created_at FROM community_points WHERE member_id=$1 AND ($2::bigint IS NULL OR id<$2) ORDER BY id DESC LIMIT 50',[req.communityMember.id,before||null]);res.json({items:r.rows,next:r.rows.length===50?r.rows[49].id:null});
- }));
- router.get('/leaderboard',session,wrap(async(req,res)=>{
- const r=await pool.query(`WITH scores AS (SELECT m.id,COALESCE(sum(p.points),0) points FROM community_members m LEFT JOIN community_points p ON p.member_id=m.id WHERE m.status='active' AND m.email_verified_at IS NOT NULL GROUP BY m.id)
- SELECT 'Member-'||left(md5(id::text),10) AS alias,points,RANK() OVER(ORDER BY points DESC) AS rank FROM scores ORDER BY points DESC,id LIMIT 50`);res.json({items:r.rows});
- }));
- router.get('/admin/rewards',session,admin,wrap(async(req,res)=>res.json(await config(pool))));
- router.post('/admin/rewards',session,admin,guard,wrap(async(req,res)=>{
- const {key,points}=req.body||{};if(!['daily','streak','daily_challenge','weekly_challenge','referral'].includes(key)||!Number.isInteger(points)||points<0||points>1000||key==='daily'&&points===0)return res.sendStatus(400);
- const result=await locked(req,async(c,id,m)=>{if(m.role!=='admin')return {denied:true};const r=await c.query('SELECT points FROM community_reward_config WHERE key=$1 FOR UPDATE',[key]);await c.query('UPDATE community_reward_config SET points=$2,updated_at=now() WHERE key=$1',[key,points]);await c.query('INSERT INTO community_reward_audit(admin_id,key,old_points,new_points) VALUES($1,$2,$3,$4)',[id,key,r.rows[0].points,points]);return {success:true};});
- if(!result)return res.sendStatus(401);if(result.denied)return res.sendStatus(403);res.json(result);
- }));
-}
-module.exports={mountRewards};
- AND p.created_at>=m.email_verified_at)>=3
- AND NOT EXISTS(SELECT 1 FROM community_points p WHERE p.member_id=$1 AND p.event_key='referral:'||r.referred_id::text)
- ORDER BY r.created_at LIMIT 20`,[id]);
- let awarded=0;for(const row of r.rows)awarded+=await award(c,id,'referral:'+row.referred_id,cfg.referral);return {awarded};
- });if(!result)return res.sendStatus(401);res.json(result);
- }));
- router.get('/points-history',session,wrap(async(req,res)=>{
- const before=req.query.before;if(before!==undefined&&(typeof before!=='string'||!/^\d{1,18}$/.test(before)))return res.sendStatus(400);
- const r=await pool.query('SELECT id,event_key,points,created_at FROM community_points WHERE member_id=$1 AND ($2::bigint IS NULL OR id<$2) ORDER BY id DESC LIMIT 50',[req.communityMember.id,before||null]);res.json({items:r.rows,next:r.rows.length===50?r.rows[49].id:null});
+ const r=await pool.query(`SELECT id,CASE WHEN event_key LIKE 'referral:%' THEN 'referral' ELSE event_key END AS event_key,points,created_at FROM community_points WHERE member_id=$1 AND ($2::bigint IS NULL OR id<$2) ORDER BY id DESC LIMIT 50`,[req.communityMember.id,before||null]);res.json({items:r.rows,next:r.rows.length===50?r.rows[49].id:null});
  }));
  router.get('/leaderboard',session,wrap(async(req,res)=>{
  const r=await pool.query(`WITH scores AS (SELECT m.id,COALESCE(sum(p.points),0) points FROM community_members m LEFT JOIN community_points p ON p.member_id=m.id WHERE m.status='active' AND m.email_verified_at IS NOT NULL GROUP BY m.id)
