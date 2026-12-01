@@ -36,6 +36,9 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  browser=await chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:900}});
  const page=await context.newPage();const failures=[];
+ // Poll from Node instead of evaluating strings inside the CSP-protected page.
+ async function waitText(selector,predicate){const end=Date.now()+15000;let value;do{value=await page.locator(selector).textContent({timeout:5000});if(predicate(value))return;await sleep(100);}while(Date.now()<end);assert.fail('Timed out waiting for '+selector+'; last text: '+value);}
+
  page.on('pageerror',e=>failures.push(e.message));
  page.on('console',m=>{if(m.type()==='error')failures.push(m.text());});
  await context.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
@@ -44,7 +47,7 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  await page.locator('#login input[name=email]').fill(credentials[role].email);
  await page.locator('#login input[name=password]').fill(credentials[role].password);
  await page.locator('#login button').click();
- await page.waitForFunction(()=>document.getElementById('status').textContent==='Signed in.');
+ await waitText('#status',v=>v==='Signed in.');
  assert.ok(await page.locator('#dashboard').isVisible());
  assert.ok((await page.locator('#uid').textContent()).startsWith('URU-'));
  }
@@ -53,13 +56,13 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  await page.setViewportSize({width,height:900});
  await signIn('member');
  assert.equal(await page.locator('#adminPanel').isVisible(),false);
- if(width===1440){await page.locator('#checkin').click();await page.waitForFunction(()=>Number(document.getElementById('points').textContent)>0);}
+ if(width===1440){await page.locator('#checkin').click();await waitText('#points',v=>Number(v)>0);}
  await capture('member-'+width);
- await page.locator('#logout').click();await page.waitForFunction(()=>!document.getElementById('access').hidden);
+ await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
  await signIn('admin');assert.ok(await page.locator('#adminPanel').isVisible());await capture('admin-'+width);
- await page.locator('#logout').click();await page.waitForFunction(()=>!document.getElementById('access').hidden);
+ await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
  await page.goto(base+'/community/treasury/');
- await page.waitForFunction(()=>document.getElementById('liqStatus').textContent==='No verified blockchain snapshot available.');
+ await waitText('#liqStatus',v=>v==='No verified blockchain snapshot available.');
  assert.match(await page.locator('#status').textContent(),/Documentation only/);
  await capture('treasury-liquidity-'+width);
  }
@@ -67,13 +70,13 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  await page.locator('#activate input[name=name]').fill('Browser Test');
  await page.locator('#activate input[name=password]').fill('local-browser-test-password');
  await page.locator('#activate button').click();
- await page.waitForFunction(()=>document.getElementById('status').textContent==='Account activated. Sign in.');
+ await waitText('#status',v=>v==='Account activated. Sign in.');
  assert.equal((await post(auth+'/forgot-password',{email:'browser@example.test'})).status,200);
  const reset=(await (await fetch(base+'/preview-mail')).json()).find(x=>x.email==='browser@example.test'&&x.purpose==='reset');
  assert.ok(reset);await page.goto(reset.link);
  await page.locator('#reset input[name=password]').fill('local-browser-reset-password');
  await page.locator('#reset button').click();
- await page.waitForFunction(()=>document.getElementById('status').textContent==='Password updated. Sign in.');
+ await waitText('#status',v=>v==='Password updated. Sign in.');
  assert.equal((await post(auth+'/login',{email:'browser@example.test',password:'local-browser-reset-password'})).status,200);
  assert.deepEqual(failures,[]);
  }finally{if(browser)await browser.close();child.kill('SIGTERM');await Promise.race([exited,sleep(4000)]);if(child.exitCode===null)child.kill('SIGKILL');}
