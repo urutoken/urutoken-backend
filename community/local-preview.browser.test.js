@@ -35,6 +35,9 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  await mkdir('preview-screenshots',{recursive:true});
  browser=await chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const signer=require('ethers').Wallet.createRandom();
+ await context.exposeBinding('demoSign',async(_source,hex,wallet)=>{assert.equal(wallet.toLowerCase(),signer.address.toLowerCase());const bytes=require('ethers').getBytes(hex);assert.match(Buffer.from(bytes).toString('utf8'),/^URU wallet ownership verification\n/);return signer.signMessage(bytes);});
+ await context.addInitScript(({address})=>{window.ethereum={request:async({method,params})=>{if(method==='eth_requestAccounts')return [address];if(method==='eth_chainId')return '0x1';if(method==='personal_sign')return window.demoSign(...params);throw Error('Unexpected wallet method: '+method);}};},{address:signer.address});
  const page=await context.newPage();const failures=[];
  // Poll from Node instead of evaluating strings inside the CSP-protected page.
  async function waitText(selector,predicate){const end=Date.now()+15000;let value;do{value=await page.locator(selector).textContent({timeout:5000});if(predicate(value))return;await sleep(100);}while(Date.now()<end);assert.fail('Timed out waiting for '+selector+'; last text: '+value);}
@@ -62,6 +65,15 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  await page.locator('#complianceRequest button').click();
  await waitText('#status',v=>v==='Information request recorded; verification unavailable.');
  await capture('compliance-member-'+width);
+ await page.locator('#walletConnect').click();
+ await waitText('#status',v=>v==='Wallet ownership verified.');
+ assert.equal(await page.locator('#walletStatus').textContent(),'Verified: '+signer.address.toLowerCase());
+ assert.match(await page.locator('#walletHistory').textContent(),/Unavailable/);
+ await capture('wallet-member-'+width);
+ await page.locator('#walletUnlink input[name=password]').fill(credentials.member.password);
+ await page.locator('#walletUnlink button').click();
+ await waitText('#status',v=>v==='Wallet unlinked.');
+ assert.equal(await page.locator('#walletStatus').textContent(),'Not linked.');
  if(width===1440){await page.locator('#checkin').click();await waitText('#points',v=>Number(v)>0);}
  await capture('member-'+width);
  await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
