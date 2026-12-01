@@ -9,6 +9,26 @@ async function refresh(){
  $('vesting').textContent='Documented vesting: '+d.documentedVestingDays+' days. Actual locked balance and vesting schedule not verified.';
  $('status').textContent=d.status==='observed'?'Ethereum RPC snapshot (not an independent audit)':d.status==='unconfigured'?'Live RPC not configured. Documentation only.':'Live data unavailable. Documentation only.';
  if(d.live){line($('live'),'Block: '+d.live.block);line($('live'),'On-chain total supply: '+d.live.totalSupply+' URU');const t=d.live.treasury;if(t){line($('live'),'Configured treasury: '+t.address);line($('live'),t.identity);line($('live'),'ETH: '+t.eth);line($('live'),'URU: '+t.uru);line($('live'),'Signature threshold: '+t.threshold+' of '+t.owners.length);for(const owner of t.owners)line($('live'),owner);const a=document.createElement('a');a.href='https://etherscan.io/address/'+t.address;a.textContent='Treasury transaction history on Etherscan';a.rel='noreferrer';$('history').append(a);}else line($('live'),'Treasury address not configured.');}
- }catch(e){$('status').textContent='Snapshot unavailable. No live values shown.';}finally{$('refresh').disabled=false;}
+ }catch(e){$('status').textContent='Snapshot unavailable. No live values shown.';}
 }
-$('refresh').addEventListener('click',refresh);refresh();
+const quotes={'0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2':'WETH','0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48':'USDC','0xdac17f958d2ee523a2206206994597c13d831ec7':'USDT'};
+const amount=v=>typeof v==='string'&&/^\d+(\.\d+)?$/.test(v)&&v.length<100?v:null;
+function metric(parent,label,value){const el=document.createElement('div');el.className='liq-metric';line(el,label,'small');line(el,value??'Unverified','strong');parent.append(el);}
+function link(parent,address,label){if(typeof address!=='string'||!/^0x[0-9a-f]{40}$/i.test(address))return;const a=document.createElement('a');a.href='https://etherscan.io/address/'+address;a.textContent=label;a.rel='noreferrer';parent.append(a);}
+async function refreshLiquidity(){
+ const metrics=$('liqMetrics'),pools=$('liqPools');metrics.replaceChildren();pools.replaceChildren();$('liqCoverage').textContent='';$('liqStatus').textContent='Loading…';
+ try{
+ const response=await fetch('/api/community/liquidity',{cache:'no-store'});if(!response.ok)throw Error('Unavailable');const d=await response.json();
+ $('liqCoverage').textContent='Coverage: Uniswap V2 Ethereum WETH, USDC and USDT pairs only. Other pools are not assessed.';
+ if(d.status!=='observed'||d.chainId!==1||!Number.isSafeInteger(d.observed?.block)||!Array.isArray(d.pools)){ $('liqStatus').textContent='No verified blockchain snapshot available.';return;}
+ const o=d.observed;$('liqStatus').textContent='RPC observation at finalized block '+o.block+' (not an independent audit)';
+ if(Number.isSafeInteger(o.blockTimestamp)&&o.blockTimestamp>0&&o.blockTimestamp<8640000000000)line(metrics,'Block time: '+new Date(o.blockTimestamp*1000).toISOString());
+ metric(metrics,'Observed total supply',amount(o.totalSupply)===null?null:o.totalSupply+' URU');
+ metric(metrics,'Liquidity wallet token balance',amount(o.walletBalance)===null?null:o.walletBalance+' URU');
+ metric(metrics,'Circulating supply',null);metric(metrics,'USD market price',null);metric(metrics,'LP lock status',null);
+ if(!d.pools.length)line(pools,'No pairs found within the specified coverage at this block. This does not establish that no DEX pools exist.');
+ for(const p of d.pools){const q=quotes[p.quote];if(!q||!/^0x[0-9a-f]{40}$/i.test(p.address)||[p.uruReserve,p.quoteReserve,p.lpSupply,p.walletLpBalance].some(x=>amount(x)===null))continue;const row=document.createElement('div');row.className='liq-pool';line(row,'URU / '+q,'h3');line(row,'URU reserve: '+p.uruReserve);line(row,q+' reserve: '+p.quoteReserve);line(row,'LP total supply: '+p.lpSupply);line(row,'Liquidity wallet LP balance: '+p.walletLpBalance);line(row,'Lock status: unverified');link(row,p.address,'Pool contract on Etherscan');pools.append(row);}
+ }catch(e){metrics.replaceChildren();pools.replaceChildren();$('liqStatus').textContent='Liquidity snapshot unavailable. No live values shown.';}
+}
+async function refreshAll(){$('refresh').disabled=true;try{await Promise.all([refresh(),refreshLiquidity()]);}finally{$('refresh').disabled=false;}}
+$('refresh').addEventListener('click',refreshAll);refreshAll();
