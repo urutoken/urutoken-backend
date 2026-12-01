@@ -39,6 +39,30 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  assert.equal((await req('/login',{email,password:attacker})).status,401);
  const login=await req('/login',{email,password});assert.equal(login.status,200);assert.equal(login.data.member.role,'member');
  const session=login.data.token;
+
+ // Stage 11J: ephemeral EOA signatures only; never broadcast transactions.
+ const {Wallet}=require('ethers');
+ const signer=Wallet.createRandom(),other=Wallet.createRandom();
+ assert.equal((await req('/wallet')).status,401);
+ assert.equal((await req('/wallet/challenge',{wallet:signer.address},session,'https://wrong.example')).status,403);
+ assert.equal((await req('/wallet/challenge',{wallet:signer.address,seedPhrase:'synthetic'},session)).status,400);
+ const challenge=await req('/wallet/challenge',{wallet:signer.address},session);
+ assert.equal(challenge.status,200);
+ assert.match(challenge.data.message,/No transaction, payment or token approval/);
+ const wrong=await other.signMessage(challenge.data.message);
+ assert.equal((await req('/wallet/verify',{nonce:challenge.data.nonce,signature:wrong},session)).status,400);
+ assert.equal((await req('/wallet/verify',{nonce:challenge.data.nonce,signature:await signer.signMessage(challenge.data.message)},session)).status,409);
+ const expired=await req('/wallet/challenge',{wallet:signer.address},session);
+ await pool.query("UPDATE community_wallet_challenges SET expires_at=now()-interval '1 second' WHERE nonce=$1",[expired.data.nonce]);
+ assert.equal((await req('/wallet/verify',{nonce:expired.data.nonce,signature:await signer.signMessage(expired.data.message)},session)).status,409);
+ const fresh=await req('/wallet/challenge',{wallet:signer.address},session);
+ const proof={nonce:fresh.data.nonce,signature:await signer.signMessage(fresh.data.message)};
+ const parallel=await Promise.all([req('/wallet/verify',proof,session),req('/wallet/verify',proof,session)]);
+ assert.deepEqual(parallel.map(x=>x.status).sort(),[200,409]);
+ const linked=await req('/wallet',undefined,session);
+ assert.equal(linked.data.link.wallet,signer.address.toLowerCase());
+ assert.equal(linked.data.presaleEligible,false);
+ assert.equal(linked.data.historyAvailable,false);
  // Stage 3 member dashboard and points regression checks.
  assert.equal((await req('/dashboard')).status,401);
  const initial=await req('/dashboard',undefined,session);
