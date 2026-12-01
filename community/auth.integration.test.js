@@ -179,6 +179,23 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  assert.equal(complianceAudit.data.eligible,false);
  assert.ok(complianceAudit.data.audit.some(x=>x.action==='withdraw'&&x.member_id===memberId));
  assert.ok(complianceAudit.data.items.every(x=>Object.keys(x).sort().join(',')==='member_id,status,updated_at'));
+
+ // Stage 11I: review lifecycle using an independent synthetic member.
+ const reviewSession=token();
+ await pool.query("INSERT INTO community_sessions(token_hash,member_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[hash(reviewSession),referred]);
+ assert.equal((await req('/compliance/request',{adultAcknowledgement:true},reviewSession)).status,200);
+ const decisions=await Promise.all([req('/admin/compliance/review',{memberId:referred,decision:'reject'},session),req('/admin/compliance/review',{memberId:referred,decision:'reject'},session)]);
+ assert.deepEqual(decisions.map(x=>x.status).sort(),[200,409]);
+ assert.equal((await req('/compliance',undefined,reviewSession)).data.request.status,'rejected');
+ assert.equal((await req('/admin/compliance/review',{memberId:referred,decision:'reopen'},session)).status,200);
+ assert.equal((await req('/admin/compliance/review',{memberId:referred,decision:'reopen'},session)).status,409);
+ const reopened=await req('/compliance',undefined,reviewSession);
+ assert.equal(reopened.data.request.status,'pending');assert.equal(reopened.data.eligible,false);
+ const reviewEvents=await pool.query("SELECT action,actor_id FROM community_compliance_audit WHERE member_id=$1 AND action IN ('reject','reopen') ORDER BY id",[referred]);
+ assert.deepEqual(reviewEvents.rows,[{action:'reject',actor_id:memberId},{action:'reopen',actor_id:memberId}]);
+ await pool.query("UPDATE community_members SET role='member' WHERE id=$1",[memberId]);
+ assert.equal((await req('/admin/compliance/review',{memberId:referred,decision:'reject'},session)).status,403);
+ await pool.query("UPDATE community_members SET role='admin' WHERE id=$1",[memberId]);
  const published=await req('/admin/announcements',{title:'Community notice',body:'Plain text <script>example</script>'},session);
  assert.equal(published.status,200);
  const notices=await req('/announcements',undefined,session);assert.equal(notices.data.items[0].title,'Community notice');
