@@ -12,8 +12,10 @@ try {
   if ($LASTEXITCODE -ne 0 -or $major -ne '22') { throw 'Install Node.js 22 LTS first.' }
   $docker = (Get-Command docker.exe -ErrorAction Stop).Source
   if ($CheckOnly) { Write-Host 'Windows dependency commands available. Docker engine not tested.'; exit 0 }
-  & $docker info --format '{{.OSType}}'
-  if ($LASTEXITCODE -ne 0) { throw 'Start your local Linux-container Docker engine first.' }
+  # Pin the local Windows Docker named pipe; never use a remote Docker context.
+  $dockerHost = 'npipe:////./pipe/docker_engine'
+  $engine = & $docker --host $dockerHost info --format '{{.OSType}}'
+  if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') { throw 'Start your local Linux-container Docker engine first.' }
   foreach ($port in @(55439,8765)) {
     $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,$port)
     try { $listener.Start() } finally { $listener.Stop() }
@@ -23,12 +25,12 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
   }
   $name = 'uru-preview-' + [Guid]::NewGuid().ToString('N')
-  $id = & $docker run --rm -d --name $name --label uru.local.preview=true -p 127.0.0.1:55439:5432 -e POSTGRES_USER=uru_preview -e POSTGRES_PASSWORD=uru_local_preview_only -e POSTGRES_DB=uru_preview postgres:16
+  $id = & $docker --host $dockerHost run --rm -d --name $name --label uru.local.preview=true -p 127.0.0.1:55439:5432 -e POSTGRES_USER=uru_preview -e POSTGRES_PASSWORD=uru_local_preview_only -e POSTGRES_DB=uru_preview postgres:16
   if ($LASTEXITCODE -ne 0 -or $id -notmatch '^[a-f0-9]{64}$') { throw 'Disposable database startup failed.' }
   $container = $id
   $ready = $false
   for ($i=0; $i -lt 60; $i++) {
-    & $docker exec $container pg_isready -U uru_preview -d uru_preview 2>$null | Out-Null
+    & $docker --host $dockerHost exec $container pg_isready -U uru_preview -d uru_preview 2>$null | Out-Null
     if ($LASTEXITCODE -eq 0) { $ready=$true; break }
     Start-Sleep -Seconds 1
   }
@@ -57,6 +59,6 @@ try {
   Read-Host 'Press Enter to stop the preview and delete its test database' | Out-Null
 } finally {
   if ($process -and !$process.HasExited) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue; $process.WaitForExit(5000) | Out-Null }
-  if ($container) { & $docker stop $container | Out-Null }
+  if ($container) { & $docker --host $dockerHost stop $container | Out-Null }
   if ($work -and (Test-Path $work)) { Remove-Item -LiteralPath $work -Recurse -Force }
 }
