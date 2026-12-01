@@ -16,7 +16,7 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  try{
  await root.query('CREATE SCHEMA '+schema);
  pool=new Pool({connectionString:url.href,options:'-c search_path='+schema});
- for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
+ for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
  const mail=[];
  const origin='https://staging.example.test';
  const app=express();app.use(express.json({limit:'16kb'}));
