@@ -148,6 +148,37 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  assert.equal((await req('/me',undefined,otherSession)).status,401);
  assert.equal((await req('/admin/member-status',{id:referred,status:'active',reason:'review cleared'},session)).status,200);
  assert.equal((await req('/me',undefined,otherSession)).status,401);
+
+ // Stage 11H: isolated compliance lifecycle, no identity documents or approvals.
+ await pool.query("UPDATE community_members SET role='member' WHERE id=$1",[memberId]);
+ assert.equal((await req('/compliance')).status,401);
+ assert.equal((await req('/admin/compliance',undefined,session)).status,403);
+ assert.equal((await req('/compliance/request',{adultAcknowledgement:false},session)).status,400);
+ assert.equal((await req('/compliance/request',{adultAcknowledgement:true,document:'synthetic-placeholder'},session)).status,400);
+ assert.equal((await req('/compliance/request',{adultAcknowledgement:true},session,'https://wrong.example')).status,403);
+ const complianceRequests=await Promise.all([req('/compliance/request',{adultAcknowledgement:true},session),req('/compliance/request',{adultAcknowledgement:true},session)]);
+ assert.ok(complianceRequests.every(x=>x.status===200&&x.data.eligible===false));
+ assert.equal(Number((await pool.query("SELECT count(*) AS n FROM community_compliance_audit WHERE member_id=$1 AND action='request'",[memberId])).rows[0].n),1);
+ const kycStatus=await req('/compliance',undefined,session);
+ assert.equal(kycStatus.data.request.status,'pending');
+ assert.deepEqual(Object.keys(kycStatus.data.request).sort(),['status','updated_at']);
+ assert.equal((await req('/admin/compliance/review',{memberId,decision:'reject'},session)).status,403);
+ assert.equal((await req('/admin/compliance/approve',{},session)).status,503);
+ assert.equal((await req('/compliance/provider',{},session)).status,503);
+ assert.equal((await req('/compliance/withdraw',{memberId:referred},session)).status,400);
+ assert.equal((await req('/compliance/withdraw',{},session)).status,200);
+ assert.equal((await req('/compliance/withdraw',{},session)).status,200);
+ assert.equal((await req('/compliance',undefined,session)).data.request.status,'withdrawn');
+ assert.equal(Number((await pool.query("SELECT count(*) AS n FROM community_compliance_audit WHERE member_id=$1 AND action='withdraw'",[memberId])).rows[0].n),1);
+ await pool.query("UPDATE community_members SET role='admin' WHERE id=$1",[memberId]);
+ assert.equal((await req('/admin/compliance/approve',{},session)).status,503);
+ assert.equal((await req('/admin/compliance/review',{memberId,decision:'reject'},session)).status,400);
+ assert.equal((await req('/admin/compliance/review',{memberId:referred,decision:'approve'},session)).status,400);
+ const complianceAudit=await req('/admin/compliance',undefined,session);
+ assert.equal(complianceAudit.status,200);
+ assert.equal(complianceAudit.data.eligible,false);
+ assert.ok(complianceAudit.data.audit.some(x=>x.action==='withdraw'&&x.member_id===memberId));
+ assert.ok(complianceAudit.data.items.every(x=>Object.keys(x).sort().join(',')==='member_id,status,updated_at'));
  const published=await req('/admin/announcements',{title:'Community notice',body:'Plain text <script>example</script>'},session);
  assert.equal(published.status,200);
  const notices=await req('/announcements',undefined,session);assert.equal(notices.data.items[0].title,'Community notice');
