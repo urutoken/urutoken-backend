@@ -16,7 +16,7 @@ async function api(route,body){
  if(!r.ok){if(r.status===401&&session){session='';showAccess();}throw Error('Request failed ('+r.status+'). Check your details or try again.');}
  return r.json();
 }
-function showAccess(){ $('utilityStats').replaceChildren();$('utilityAdmin').replaceChildren();$('utilityAdmin').hidden=true;clearAdmin();$('announcements').replaceChildren();refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
+function showAccess(){ clearCompliance(); $('utilityStats').replaceChildren();$('utilityAdmin').replaceChildren();$('utilityAdmin').hidden=true;clearAdmin();$('announcements').replaceChildren();refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
 async function refresh(){
  const version=++refreshVersion;
  const [dashboard,rewards,history,board,member]=await Promise.all(['dashboard','rewards','points-history','leaderboard','me'].map(route=>api(route)));
@@ -34,6 +34,7 @@ async function refresh(){
  clearAdmin();
  await loadAnnouncements(version);
  await loadUtility(member.role,version);
+ await loadCompliance(member.role,version);
  if(version!==refreshVersion)return;
  if(member.role==='admin'){const cfg=await api('admin/rewards');if(version!==refreshVersion)return;$('currentConfig').textContent=Object.entries(cfg).map(([k,v])=>k+': '+v).join(' · ');$('rewardAdmin').hidden=false;await loadAdmin();}
  syncControls();
@@ -111,3 +112,19 @@ action('adminExport',async()=>{if(!confirm('Export the limited member report to 
 async function loadUtility(role,version){const r=await api('utility');if(version!==refreshVersion)return;const el=$('utilityStats');el.replaceChildren();for(const s of r.services)line(el,s.name+' · '+s.launchDays+' recorded launch days');const a=$('utilityAdmin');a.replaceChildren();a.hidden=true;if(role==='admin'){const x=await api('admin/utility');if(version!==refreshVersion)return;line(a,'Utility launch requests · last 30 days','h3');for(const s of x.items)line(a,s.service+' · '+s.launch_days+' launch days · '+s.members+' members');a.hidden=false;}}
 async function launchUtility(service){const urls={kunju:'https://wa.me/arivonlearning',maths:'https://game.arivonlearning.com'};const r=await api('utility/launch',{service});if(r.url!==urls[service])throw Error('Unexpected destination');const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Continue to '+service;const el=$('utilityStats');el.append(a);a.focus();message('Launch request recorded. Select Continue to open the service.');}
 action('launchKunju',()=>launchUtility('kunju'));action('launchMaths',()=>launchUtility('maths'));
+
+function clearCompliance(){ $('complianceStatus').textContent='Not checked.';$('complianceQueue').replaceChildren();$('complianceAdmin').hidden=true;$('complianceRequest').reset();$('complianceReview').reset();}
+async function loadCompliance(role,version){
+ clearCompliance();
+ const d=await api('compliance');if(version!==refreshVersion)return;
+ $('complianceStatus').textContent='Request: '+(d.request?.status||'not requested')+' · Presale unavailable';
+ if(role!=='admin')return;
+ const r=await api('admin/compliance');if(version!==refreshVersion)return;
+ for(const x of r.items){line($('complianceQueue'),x.member_id+' · '+x.status);}
+ line($('complianceQueue'),'Recent review history','h3');
+ for(const x of r.audit)line($('complianceQueue'),x.action+' · '+x.member_id+' · '+x.created_at);
+ $('complianceAdmin').hidden=false;
+}
+action('complianceRequest',async()=>{await api('compliance/request',{adultAcknowledgement:$('complianceRequest').elements.adult.checked});await refresh();message('Information request recorded; verification unavailable.');},'submit');
+action('complianceWithdraw',async()=>{await api('compliance/withdraw',{});await refresh();message('Information request withdrawn.');});
+action('complianceReview',async()=>{await api('admin/compliance/review',fields($('complianceReview')));await refresh();message('Review recorded; approval unavailable.');},'submit');
