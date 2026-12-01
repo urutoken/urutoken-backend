@@ -114,6 +114,7 @@ function createAuthRouter({pool,sendMail,origin}) {
  router.get('/admin/check',session,(req,res)=>req.communityMember.role==='admin'?ok(res):res.sendStatus(403));
  require('./dashboard').mountDashboard(router,{pool,session,wrap});
  require('./rewards').mountRewards(router,{pool,session,wrap});
+ require('./admin').mountAdmin(router,{pool,session,wrap});
  router.use((err,req,res,next)=>{if(res.headersSent)return next(err);res.status(500).json({error:'Authentication service error'});});
  return router;
 }
