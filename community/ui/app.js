@@ -2,6 +2,10 @@
 const $=id=>document.getElementById(id);
 let session='',data=null,linkToken='',rewardState=null,historyCursor=null,refreshVersion=0,adminOffset=null,adminQuery={},adminVersion=0;
 const pending=new Set();
+let adminModeAllowed=false;
+function setWorkspace(mode){const admin=adminModeAllowed&&mode==='admin';$('dashboard').classList.toggle('admin-workspace',admin);$('memberMode').setAttribute('aria-pressed',String(!admin));$('adminMode').setAttribute('aria-pressed',String(admin));}
+$('memberMode').addEventListener('click',()=>setWorkspace('member'));
+$('adminMode').addEventListener('click',()=>setWorkspace('admin'));
 const fragment=new URLSearchParams(location.hash.slice(1));linkToken=fragment.get('token')||'';
 const invitation=new URLSearchParams(location.search).get('ref')||'';
 history.replaceState(null,'',location.pathname);
@@ -16,12 +20,12 @@ async function api(route,body){
  if(!r.ok){if(r.status===401&&session){session='';showAccess();}throw Error('Request failed ('+r.status+'). Check your details or try again.');}
  return r.json();
 }
-function showAccess(){ clearWallet(); clearCompliance(); $('utilityStats').replaceChildren();$('utilityAdmin').replaceChildren();$('utilityAdmin').hidden=true;clearAdmin();$('announcements').replaceChildren();refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
+function showAccess(){ adminModeAllowed=false;$('adminModeNav').hidden=true;setWorkspace('member');clearWallet(); clearCompliance(); $('utilityStats').replaceChildren();$('utilityAdmin').replaceChildren();$('utilityAdmin').hidden=true;clearAdmin();$('announcements').replaceChildren();refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
 async function refresh(){
  const version=++refreshVersion;
  const [dashboard,rewards,history,board,member]=await Promise.all(['dashboard','rewards','points-history','leaderboard','me'].map(route=>api(route)));
  if(version!==refreshVersion)return;
- data=dashboard;rewardState=rewards;$('access').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;
+ adminModeAllowed=member.role==='admin';$('adminModeNav').hidden=!adminModeAllowed;if(!adminModeAllowed)setWorkspace('member');data=dashboard;rewardState=rewards;$('access').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;
  for(const [id,value] of Object.entries({welcome:'Welcome, '+data.name,name:data.name,uid:data.uruId,joined:'Member since '+new Date(data.joinedAt).toLocaleDateString(),points:data.points,members:data.members,rank:'#'+data.rank,referrals:data.referrals}))$(id).textContent=value;
  $('checkin').disabled=data.checkedIn;$('checkin').textContent=data.checkedIn?'Checked in today':'Check in';
  $('profile').elements.name.value=data.name;$('referral').hidden=data.referred;
