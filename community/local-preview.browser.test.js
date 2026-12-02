@@ -74,6 +74,69 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  assert.equal(await page.locator('#purchaseItems').count(),1);
  assert.equal(await page.locator('#purchaseItems a').count(),0);
  await capture('purchase-history-'+width);
+ // Insert synthetic evidence through the same reconciliation engine, directly into the disposable schema.
+ const {Pool}=require('pg');
+ const fixturePool=new Pool({connectionString:'postgres://uru_preview:uru_local_preview_only@127.0.0.1:55439/uru_preview',ssl:false});
+ try {
+ const schemas=await fixturePool.query("SELECT nspname FROM pg_namespace WHERE nspname ~ '^preview_[0-9a-f]{32}
+ await capture('wallet-member-'+width);
+ await page.locator('#walletUnlink input[name=password]').fill(credentials.member.password);
+ await page.locator('#walletUnlink button').click();
+ await waitText('#status',v=>v==='Wallet unlinked.');
+ assert.equal(await page.locator('#walletStatus').textContent(),'Not linked.');
+ assert.equal(await page.locator('#purchaseLoad').isVisible(),false);
+ assert.equal(await page.locator('#purchaseItems').textContent(),'');
+ assert.match(await page.locator('#walletHistory').textContent(),/Unavailable/);
+ if(width===1440){await page.locator('#checkin').click();await waitText('#points',v=>Number(v)>0);}
+ await capture('member-'+width);
+ await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
+ await signIn('admin');assert.ok(await page.locator('#adminPanel').isVisible());assert.ok(await page.locator('#complianceAdmin').isVisible());assert.match(await page.locator('#complianceQueue').textContent(),/pending/);await capture('admin-'+width);await capture('compliance-admin-'+width);
+ await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
+ await page.goto(base+'/community/treasury/');
+ await waitText('#liqStatus',v=>v==='No verified blockchain snapshot available.');
+ assert.match(await page.locator('#status').textContent(),/Documentation only/);
+ await capture('treasury-liquidity-'+width);
+ }
+ await page.goto(verify.link);
+ await page.locator('#activate input[name=name]').fill('Browser Test');
+ await page.locator('#activate input[name=password]').fill('local-browser-test-password');
+ await page.locator('#activate button').click();
+ await waitText('#status',v=>v==='Account activated. Sign in.');
+ assert.equal((await post(auth+'/forgot-password',{email:'browser@example.test'})).status,200);
+ const reset=(await (await fetch(base+'/preview-mail')).json()).find(x=>x.email==='browser@example.test'&&x.purpose==='reset');
+ assert.ok(reset);await page.goto(reset.link);
+ await page.locator('#reset input[name=password]').fill('local-browser-reset-password');
+ await page.locator('#reset button').click();
+ await waitText('#status',v=>v==='Password updated. Sign in.');
+ assert.equal((await post(auth+'/login',{email:'browser@example.test',password:'local-browser-reset-password'})).status,200);
+ assert.deepEqual(failures,[]);
+ }finally{if(browser)await browser.close();child.kill('SIGTERM');await Promise.race([exited,sleep(4000)]);if(child.exitCode===null)child.kill('SIGKILL');}
+});
+");
+ assert.equal(schemas.rowCount,1,'Expected exactly one disposable preview schema');
+ const schema=schemas.rows[0].nspname;
+ const c=await fixturePool.connect();
+ try{
+ await c.query('SET search_path TO '+schema);
+ const {iface}=require('./presale-security');
+ const sale='0x'+'22'.repeat(20),tx='0x'+'ab'.repeat(32),blockHash='0x'+'cd'.repeat(32),zero='0x'+'00'.repeat(20);
+ const event=iface.encodeEventLog(iface.getEvent('PurchasedWithETH'),[signer.address,10n**17n,10n**18n,25n*10n**18n,zero,0n]);
+ const provider={getNetwork:async()=>({chainId:1n}),getTransactionReceipt:async()=>({status:1,hash:tx,blockNumber:10,blockHash,logs:[{address:sale,...event}]}),getBlock:async x=>({number:x==='finalized'?20:10,hash:blockHash,timestamp:1700000000})};
+ const {reconcilePurchase}=require('./purchase-sync');
+ assert.deepEqual(await reconcilePurchase({provider,pool:c,contract:sale,input:{wallet:signer.address,tx_hash:tx},environment:'staging'}),{created:true});
+ assert.deepEqual(await reconcilePurchase({provider,pool:c,contract:sale,input:{wallet:signer.address,tx_hash:tx},environment:'staging'}),{created:false});
+ await page.locator('#purchaseLoad').click();
+ await waitText('#walletHistory',v=>v==='Verified records only.');
+ assert.match(await page.locator('#purchaseItems').textContent(),/25(?:\.0+)? URU/);
+ assert.match(await page.locator('#purchaseItems').textContent(),/2023-11-14/);
+ assert.equal(await page.locator('#purchaseItems a').getAttribute('href'),'https://etherscan.io/tx/'+tx);
+ // Explicitly mark the artifact as synthetic without weakening production rendering.
+ await page.locator('#walletHistory').evaluate(el=>{el.textContent='SYNTHETIC TEST DATA — NOT A REAL PURCHASE';});
+ await capture('purchase-history-synthetic-'+width);
+ await c.query('DELETE FROM community_verified_purchases WHERE tx_hash=$1',[tx]);
+ }finally{c.release();}
+ }finally{await fixturePool.end();}
+
  await capture('wallet-member-'+width);
  await page.locator('#walletUnlink input[name=password]').fill(credentials.member.password);
  await page.locator('#walletUnlink button').click();
