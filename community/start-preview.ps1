@@ -9,7 +9,7 @@ try {
   $node = (Get-Command node.exe -ErrorAction Stop).Source
   $npm = (Get-Command npm.cmd -ErrorAction Stop).Source
   $major = & $node -p "process.versions.node.split('.')[0]"
-  if ($LASTEXITCODE -ne 0 -or $major -ne '22') { throw 'Install Node.js 22 LTS first.' }
+  if ($LASTEXITCODE -ne 0 -or $major -notin @('22','24')) { throw 'Install Node.js 22 or 24 LTS first.' }
   $docker = (Get-Command docker.exe -ErrorAction Stop).Source
   if ($CheckOnly) { Write-Host 'Windows dependency commands available. Docker engine not tested.'; exit 0 }
   # Pin the local Windows Docker named pipe; never use a remote Docker context.
