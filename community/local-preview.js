@@ -31,7 +31,7 @@ async function start(){
  app.use('/api/buy',(req,res)=>res.sendStatus(503));
  app.use('/api/user',(req,res)=>res.sendStatus(503));
  mountTreasury(app,{COMMUNITY_ENV:'staging'});
- app.use('/community',(req,res,next)=>{res.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");next();});
+ app.use('/community',(req,res,next)=>{res.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");next();});
  const ui=path.join(__dirname,'ui');
  app.get(['/community','/community/','/community/verify','/community/reset'],(req,res)=>res.sendFile(path.join(ui,'index.html')));
  app.use('/community',express.static(ui,{index:false,dotfiles:'deny'}));
