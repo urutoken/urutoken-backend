@@ -8,18 +8,20 @@ async function snapshot(provider,safeAddress){
  const result=documented();
  if(!provider)return {...result,status:'unconfigured'};
  const network=await provider.getNetwork();if(network.chainId!==1n)throw Error('Wrong chain');
- const block=await provider.getBlockNumber();
+ const finalized=await provider.getBlock('finalized');
+ if(!finalized||!Number.isSafeInteger(finalized.number)||finalized.number<0||!/^0x[0-9a-f]{64}$/i.test(finalized.hash||'')||!Number.isSafeInteger(finalized.timestamp)||finalized.timestamp<=0)throw Error('Invalid finalized block');
+ const block=finalized.number;
  const code=await provider.getCode(TOKEN,block);if(code==='0x')throw Error('Token code missing');
  const t=new ethers.Contract(TOKEN,ERC20,provider);
  const [supply,decimals,symbol]=await Promise.all([t.totalSupply({blockTag:block}),t.decimals({blockTag:block}),t.symbol({blockTag:block})]);
  if(decimals!==18n||symbol!=='URU')throw Error('Unexpected token identity');
- result.live={block,totalSupply:ethers.formatUnits(supply,18),treasury:null};
+ result.live={block,blockHash:finalized.hash,blockTimestamp:finalized.timestamp,totalSupply:ethers.formatUnits(supply,18),treasury:null};
  if(safeAddress){
  const address=ethers.getAddress(safeAddress);
  if(await provider.getCode(address,block)==='0x')throw Error('Treasury contract code missing');
  const safe=new ethers.Contract(address,SAFE,provider);
  const [owners,threshold,eth,uru]=await Promise.all([safe.getOwners({blockTag:block}),safe.getThreshold({blockTag:block}),provider.getBalance(address,block),t.balanceOf(address,{blockTag:block})]);
- if(threshold<1n||threshold>BigInt(owners.length))throw Error('Invalid threshold');
+ if(new Set(owners.map(x=>x.toLowerCase())).size!==owners.length||owners.some(x=>x===ethers.ZeroAddress)||threshold<1n||threshold>BigInt(owners.length))throw Error('Invalid threshold');
  result.live.treasury={address,owners:Array.from(owners),threshold:Number(threshold),eth:ethers.formatEther(eth),uru:ethers.formatUnits(uru,18),identity:'configured address; Safe interface checked, ownership not independently verified',historyUrl:'https://etherscan.io/address/'+address};
  }
  return {...result,status:'observed'};
