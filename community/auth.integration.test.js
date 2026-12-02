@@ -63,11 +63,26 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  assert.equal(linked.data.link.wallet,signer.address.toLowerCase());
  assert.equal(linked.data.presaleEligible,false);
  assert.equal(linked.data.historyAvailable,false);
+ // Synthetic evidence fixtures only: no real payment or chain access.
+ const ownTx='0x'+'11'.repeat(32),foreignTx='0x'+'22'.repeat(32);
+ const fixture=async(wallet,tx)=>pool.query("INSERT INTO community_verified_purchases(tx_hash,wallet,contract_address,chain_id,block_hash,currency,amount,tokens,purchased_at) VALUES($1,$2,$3,1,$4,'ETH',0.1,100,now())",[tx,wallet.toLowerCase(),'0x'+'33'.repeat(20),'0x'+'44'.repeat(32)]);
+ await fixture(signer.address,ownTx);await fixture(other.address,foreignTx);
+ assert.equal((await req('/wallet/purchases')).status,401);
+ const purchases=await req('/wallet/purchases',undefined,session);
+ assert.equal(purchases.status,200);assert.equal(purchases.data.items.length,1);
+ assert.equal(purchases.data.items[0].tx_hash,ownTx);
+ assert.equal(Number(purchases.data.items[0].tokens),100);
+ assert.equal((await req('/wallet/purchases?wallet='+other.address,undefined,session)).status,400);
+ assert.equal((await req('/wallet/purchases?before='+foreignTx,undefined,session)).status,400);
+ const privateResponse=await fetch(base+'/wallet/purchases',{headers:{Authorization:'Bearer '+session}});
+ assert.equal(privateResponse.headers.get('cache-control'),'no-store');
+
  assert.equal((await req('/wallet/unlink',{password:'incorrect-password'},session)).status,403);
  assert.equal((await req('/wallet/challenge',{wallet:other.address},session)).status,409);
  assert.equal((await req('/wallet/unlink',{password},session,'https://wrong.example')).status,403);
  assert.equal((await req('/wallet/unlink',{password},session)).status,200);
  assert.equal((await req('/wallet',undefined,session)).data.link,null);
+ assert.equal((await req('/wallet/purchases',undefined,session)).status,403);
  assert.equal((await req('/wallet/verify',proof,session)).status,409);
 
  // Stage 3 member dashboard and points regression checks.
