@@ -58,6 +58,15 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  for(const width of [1440,390]){
  await page.setViewportSize({width,height:900});
  await signIn('member');
+ assert.equal(await page.locator('.brand img').evaluate(img=>img.complete&&img.naturalWidth>0),true);
+ assert.equal(await page.locator('.section-nav a').count(),7);
+ for(const href of ['#overview','#rewards','#utilities','#complianceTitle','#walletTitle','#purchaseTitle','#settingsTitle']){
+ assert.equal(await page.locator(href).count(),1);
+ assert.equal(await page.locator('.section-nav a[href="'+href+'"]').count(),1);
+ }
+ assert.equal(await page.locator('.site-header nav a[href="/community/treasury/"]').count(),1);
+ await capture('integrated-community-'+width);
+
  assert.equal(await page.locator('#adminPanel').isVisible(),false);
  assert.equal(await page.locator('#complianceAdmin').isVisible(),false);
  assert.match(await page.locator('#complianceStatus').textContent(),/Presale unavailable/);
