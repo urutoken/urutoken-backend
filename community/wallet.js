@@ -7,6 +7,26 @@ function mountWallet(router,{pool,session,wrap,origin}){
  const r=await pool.query('SELECT wallet,verified_at FROM community_wallet_links WHERE member_id=$1',[req.communityMember.id]);
  res.json({link:r.rows[0]||null,presaleEligible:false,historyAvailable:false});
  }));
+ router.get('/wallet/purchases',session,wrap(async(req,res)=>{
+ if(Object.keys(req.query).some(k=>k!=='before'))return res.sendStatus(400);
+ const before=req.query.before;
+ if(before!==undefined&&(typeof before!=='string'||!/^0x[0-9a-f]{64}$/.test(before)))return res.sendStatus(400);
+ // Recheck session, active membership and wallet link in the same statement as the private read.
+ const result=await pool.query(`WITH owner AS (
+ SELECT l.wallet FROM community_wallet_links l JOIN community_members m ON m.id=l.member_id
+ JOIN community_sessions s ON s.member_id=m.id
+ WHERE m.id=$1 AND s.token_hash=$2 AND s.expires_at>now() AND m.status='active' AND m.email_verified_at IS NOT NULL
+ ), cursor_row AS (SELECT p.purchased_at,p.tx_hash FROM community_verified_purchases p JOIN owner o ON o.wallet=p.wallet WHERE p.tx_hash=$3),
+ page AS (SELECT p.tx_hash,p.currency,p.amount::text,p.tokens::text,p.purchased_at FROM community_verified_purchases p JOIN owner o ON o.wallet=p.wallet
+ WHERE $3::text IS NULL OR (p.purchased_at,p.tx_hash)<(SELECT purchased_at,tx_hash FROM cursor_row)
+ ORDER BY p.purchased_at DESC,p.tx_hash DESC LIMIT 51)
+ SELECT EXISTS(SELECT 1 FROM owner) AS linked, EXISTS(SELECT 1 FROM cursor_row) AS cursor_valid,
+ COALESCE((SELECT json_agg(page ORDER BY purchased_at DESC,tx_hash DESC) FROM page),'[]'::json) AS items`,[req.communityMember.id,req.sessionHash,before||null]);
+ const row=result.rows[0];if(!row.linked)return res.sendStatus(403);
+ if(before&&!row.cursor_valid)return res.sendStatus(400);
+ const items=row.items.slice(0,50);
+ res.json({items,next:row.items.length>50?items.at(-1).tx_hash:null,scope:'verified-records-only',presaleEligible:false});
+ }));
  router.post('/wallet/challenge',session,wrap(async(req,res)=>{
  const wallet=address(req.body?.wallet);if(!wallet||wallet===ethers.ZeroAddress||!exact(req.body,'wallet'))return res.sendStatus(400);
  if((await pool.query('SELECT 1 FROM community_wallet_links WHERE member_id=$1',[req.communityMember.id])).rowCount)return res.sendStatus(409);
