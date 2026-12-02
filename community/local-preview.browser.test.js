@@ -78,41 +78,7 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  const {Pool}=require('pg');
  const fixturePool=new Pool({connectionString:'postgres://uru_preview:uru_local_preview_only@127.0.0.1:55439/uru_preview',ssl:false});
  try {
- const schemas=await fixturePool.query("SELECT nspname FROM pg_namespace WHERE nspname ~ '^preview_[0-9a-f]{32}
- await capture('wallet-member-'+width);
- await page.locator('#walletUnlink input[name=password]').fill(credentials.member.password);
- await page.locator('#walletUnlink button').click();
- await waitText('#status',v=>v==='Wallet unlinked.');
- assert.equal(await page.locator('#walletStatus').textContent(),'Not linked.');
- assert.equal(await page.locator('#purchaseLoad').isVisible(),false);
- assert.equal(await page.locator('#purchaseItems').textContent(),'');
- assert.match(await page.locator('#walletHistory').textContent(),/Unavailable/);
- if(width===1440){await page.locator('#checkin').click();await waitText('#points',v=>Number(v)>0);}
- await capture('member-'+width);
- await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
- await signIn('admin');assert.ok(await page.locator('#adminPanel').isVisible());assert.ok(await page.locator('#complianceAdmin').isVisible());assert.match(await page.locator('#complianceQueue').textContent(),/pending/);await capture('admin-'+width);await capture('compliance-admin-'+width);
- await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
- await page.goto(base+'/community/treasury/');
- await waitText('#liqStatus',v=>v==='No verified blockchain snapshot available.');
- assert.match(await page.locator('#status').textContent(),/Documentation only/);
- await capture('treasury-liquidity-'+width);
- }
- await page.goto(verify.link);
- await page.locator('#activate input[name=name]').fill('Browser Test');
- await page.locator('#activate input[name=password]').fill('local-browser-test-password');
- await page.locator('#activate button').click();
- await waitText('#status',v=>v==='Account activated. Sign in.');
- assert.equal((await post(auth+'/forgot-password',{email:'browser@example.test'})).status,200);
- const reset=(await (await fetch(base+'/preview-mail')).json()).find(x=>x.email==='browser@example.test'&&x.purpose==='reset');
- assert.ok(reset);await page.goto(reset.link);
- await page.locator('#reset input[name=password]').fill('local-browser-reset-password');
- await page.locator('#reset button').click();
- await waitText('#status',v=>v==='Password updated. Sign in.');
- assert.equal((await post(auth+'/login',{email:'browser@example.test',password:'local-browser-reset-password'})).status,200);
- assert.deepEqual(failures,[]);
- }finally{if(browser)await browser.close();child.kill('SIGTERM');await Promise.race([exited,sleep(4000)]);if(child.exitCode===null)child.kill('SIGKILL');}
-});
-");
+ const schemas=await fixturePool.query('SELECT nspname FROM pg_namespace WHERE nspname ~ $1',['^preview_[0-9a-f]{32}$']);
  assert.equal(schemas.rowCount,1,'Expected exactly one disposable preview schema');
  const schema=schemas.rows[0].nspname;
  const c=await fixturePool.connect();
