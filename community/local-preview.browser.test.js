@@ -68,12 +68,20 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  await page.locator('#walletConnect').click();
  await waitText('#status',v=>v==='Wallet ownership verified.');
  assert.equal(await page.locator('#walletStatus').textContent(),'Verified: '+signer.address.toLowerCase());
- assert.match(await page.locator('#walletHistory').textContent(),/Unavailable/);
+ assert.match(await page.locator('#walletHistory').textContent(),/Ready to load/);
+ await page.locator('#purchaseLoad').click();
+ await waitText('#walletHistory',v=>v==='No verified records available. History may be incomplete.');
+ assert.equal(await page.locator('#purchaseItems').count(),1);
+ assert.equal(await page.locator('#purchaseItems a').count(),0);
+ await capture('purchase-history-'+width);
  await capture('wallet-member-'+width);
  await page.locator('#walletUnlink input[name=password]').fill(credentials.member.password);
  await page.locator('#walletUnlink button').click();
  await waitText('#status',v=>v==='Wallet unlinked.');
  assert.equal(await page.locator('#walletStatus').textContent(),'Not linked.');
+ assert.equal(await page.locator('#purchaseLoad').isVisible(),false);
+ assert.equal(await page.locator('#purchaseItems').textContent(),'');
+ assert.match(await page.locator('#walletHistory').textContent(),/Unavailable/);
  if(width===1440){await page.locator('#checkin').click();await waitText('#points',v=>Number(v)>0);}
  await capture('member-'+width);
  await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
