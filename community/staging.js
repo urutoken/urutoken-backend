@@ -19,7 +19,7 @@ function mountCommunity(app,env=process.env){
  const express=require('express');
  const ui=path.join(__dirname,'ui');
  require('./treasury').mountTreasury(app,env);
- app.use('/community',(req,res,next)=>{res.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");res.set('Referrer-Policy','no-referrer');res.set('X-Content-Type-Options','nosniff');res.set('Cache-Control','no-store');next();});
+ app.use('/community',(req,res,next)=>{res.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");res.set('Referrer-Policy','no-referrer');res.set('X-Content-Type-Options','nosniff');res.set('Cache-Control','no-store');next();});
  app.get(['/community','/community/','/community/verify','/community/reset'],(req,res)=>res.sendFile(path.join(ui,'index.html')));
  app.use('/community',express.static(ui,{index:false,dotfiles:'deny'}));
  app.use('/api/community/auth',createAuthRouter({pool,sendMail,origin:origin.origin}));
