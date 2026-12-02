@@ -7,3 +7,34 @@
 
 /* Original URU website green/gold palette; responsive integration. */
 body{background:radial-gradient(ellipse at top right,#1c4e42,transparent 55%),#0b1312;color:#f7f4ea}article,form{background:#102b29;border-color:#36544b}.idcard{background:linear-gradient(130deg,#133f3e,#28291d);border-color:#b0903d}button,a{background:#fce188;color:#14221c}.site-header{flex-wrap:wrap;gap:10px;padding:14px max(16px,calc((100% - 1120px)/2))}.site-header nav,.section-nav{display:flex;flex-wrap:wrap;gap:6px;min-width:0}.site-header a,.section-nav a{background:transparent;color:#f1e9d2;border:1px solid #466158;margin:0;padding:9px 12px}.site-header .brand{display:flex;align-items:center;gap:10px;border:0;padding:0}.brand img{flex:none}.intro{padding:20px 0}.intro small{color:#fce188}.section-nav{margin:12px 0 24px}.site-footer{border-top:1px solid #466158;padding-top:16px}#purchaseItems{overflow-wrap:anywhere}main{max-width:1120px}input[type=checkbox]{display:inline-block;width:auto;margin:0 6px 0 0}@media(max-width:420px){.site-header nav{width:100%}.site-header nav a,.section-nav a{font-size:13px;padding:8px}.grid h2{overflow-wrap:anywhere}.site-header{padding:12px 16px}.intro{padding:12px 0}}
+
+
+/* Stage 12A: accessible green/gold dashboard visual refinement. */
+:root{--gold:#fce188;--muted:#bacdc4;--surface:#102b29}
+main{max-width:1200px;padding:32px 24px 64px}
+p,small{color:var(--muted)}
+article,form{box-shadow:0 8px 28px #0002}
+#access{max-width:580px;margin:24px auto}
+#access .intro{text-align:center}
+#access form{padding:24px}
+#dashboard>h1{letter-spacing:-.035em;margin:12px 0 20px}
+.section-nav{gap:8px;border-bottom:1px solid #36544b;padding-bottom:16px}
+.section-nav a:hover,.site-header nav a:hover{background:#23463c;border-color:var(--gold)}
+.idcard{position:relative;isolation:isolate;min-height:188px;padding:28px;border:1px solid #b0903d;box-shadow:0 14px 40px #0004;background:radial-gradient(ellipse at top right,#456b4b55,transparent 65%),linear-gradient(135deg,#123b35,#17271e)}
+.idcard::after{content:"";position:absolute;z-index:-1;right:24px;top:22px;width:64px;height:64px;background:url('/community/uru-logo.svg') center/contain no-repeat;opacity:.6;pointer-events:none}
+.idcard small:first-child{color:var(--gold);letter-spacing:.16em;display:block;padding-right:72px}
+.idcard h2{font-size:clamp(24px,4vw,34px);padding-right:72px;overflow-wrap:anywhere}
+#uid{font-family:ui-monospace,monospace;font-size:14px;color:#f7f4ea}
+#dashboard>.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.grid article{min-width:0}
+.grid article h2{font-variant-numeric:tabular-nums;color:var(--gold)}
+#adminPanel{border-color:#b0903d}
+#adminPanel>h2,#rewardAdmin>h2{color:var(--gold)}
+#adminStats{grid-template-columns:repeat(3,minmax(0,1fr))}
+article,form,input,textarea,select,button,a{min-width:0;max-width:100%}
+button,a{overflow-wrap:anywhere;min-height:44px}
+.site-header .brand{min-height:32px}
+article h2,article h3,article li{overflow-wrap:anywhere}
+#status{color:var(--gold)}
+@media(max-width:760px){main{padding:20px 16px 48px}#dashboard>.grid,#adminStats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.idcard{padding:20px;min-height:170px}.idcard::after{width:42px;height:42px;right:14px;top:16px}.idcard h2,.idcard small:first-child{padding-right:44px}#access form{padding:16px}#dashboard>.grid{gap:8px}}
