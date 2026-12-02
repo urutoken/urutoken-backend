@@ -130,8 +130,10 @@ action('complianceRequest',async()=>{await api('compliance/request',{adultAcknow
 action('complianceWithdraw',async()=>{await api('compliance/withdraw',{});await refresh();message('Information request withdrawn.');});
 action('complianceReview',async()=>{await api('admin/compliance/review',fields($('complianceReview')));await refresh();message('Review recorded; approval unavailable.');},'submit');
 
-function clearWallet(){ $('walletStatus').textContent='Not linked.';$('walletUnlink').reset();$('walletUnlink').hidden=true;$('walletConnect').hidden=false; }
-async function loadWallet(version){const r=await api('wallet');if(version!==refreshVersion)return;clearWallet();if(r.link){$('walletStatus').textContent='Verified: '+r.link.wallet;$('walletConnect').hidden=true;$('walletUnlink').hidden=false;}}
+let purchaseCursor=null,purchaseVersion=0;
+function clearPurchases(){purchaseVersion++;purchaseCursor=null;$('purchaseItems').replaceChildren();$('purchaseLoad').hidden=true;$('purchaseMore').hidden=true;$('walletHistory').textContent='Unavailable — link a verified wallet first.';}
+function clearWallet(){clearPurchases(); $('walletStatus').textContent='Not linked.';$('walletUnlink').reset();$('walletUnlink').hidden=true;$('walletConnect').hidden=false; }
+async function loadWallet(version){const r=await api('wallet');if(version!==refreshVersion)return;clearWallet();if(r.link){$('walletStatus').textContent='Verified: '+r.link.wallet;$('walletConnect').hidden=true;$('walletUnlink').hidden=false;$('purchaseLoad').hidden=false;$('walletHistory').textContent='Ready to load verified records.';}}
 action('walletConnect',async()=>{
  const active=session,p=window.ethereum;
  if(!p||typeof p.request!=='function')throw Error('Open this page in a compatible Ethereum wallet browser.');
@@ -147,4 +149,21 @@ action('walletConnect',async()=>{
  if(active!==session)throw Error('Session changed.');
  await api('wallet/verify',{nonce:c.nonce,signature});await refresh();message('Wallet ownership verified.');
 });
-action('walletUnlink',async()=>{const f=$('walletUnlink'),password=f.elements.password.value;f.reset();await api('wallet/unlink',{password});await refresh();message('Wallet unlinked.');},'submit');
+action('walletUnlink',async()=>{const f=$('walletUnlink'),password=f.elements.password.value;f.reset();clearPurchases();await api('wallet/unlink',{password});await refresh();message('Wallet unlinked.');},'submit');
+
+async function loadPurchases(append){
+ const version=++purchaseVersion,active=session;
+ if(!append){$('purchaseItems').replaceChildren();purchaseCursor=null;}
+ const r=await api('wallet/purchases'+(append&&purchaseCursor?'?before='+encodeURIComponent(purchaseCursor):''));
+ if(version!==purchaseVersion||active!==session)return;
+ const box=$('purchaseItems');
+ for(const p of r.items){
+ const row=document.createElement('div');row.className='admin-row';
+ line(row,p.tokens+' URU','h3');line(row,'Payment: '+p.amount+' '+p.currency);line(row,'Purchase date (UTC): '+new Date(p.purchased_at).toISOString());
+ if(/^0x[0-9a-f]{64}$/.test(p.tx_hash)){line(row,p.tx_hash);const a=document.createElement('a');a.href='https://etherscan.io/tx/'+p.tx_hash;a.target='_blank';a.rel='noopener noreferrer';a.textContent='View on Etherscan';row.append(a);}
+ box.append(row);
+ }
+ purchaseCursor=r.next;$('purchaseMore').hidden=!purchaseCursor;
+ $('walletHistory').textContent=box.childElementCount?'Verified records only.':'No verified records available. History may be incomplete.';
+}
+action('purchaseLoad',()=>loadPurchases(false));action('purchaseMore',()=>loadPurchases(true));
