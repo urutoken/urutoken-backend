@@ -67,6 +67,7 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  assert.equal(await page.locator('.site-header nav a[href="/community/treasury/"]').count(),1);
  await capture('integrated-community-'+width);
 
+ assert.equal(await page.locator('#adminModeNav').isVisible(),false);
  assert.equal(await page.locator('#adminPanel').isVisible(),false);
  assert.equal(await page.locator('#complianceAdmin').isVisible(),false);
  assert.match(await page.locator('#complianceStatus').textContent(),/Presale unavailable/);
@@ -123,7 +124,7 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  if(width===1440){await page.locator('#checkin').click();await waitText('#points',v=>Number(v)>0);}
  await capture('member-'+width);
  await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
- await signIn('admin');assert.ok(await page.locator('#adminPanel').isVisible());assert.ok(await page.locator('#complianceAdmin').isVisible());assert.match(await page.locator('#complianceQueue').textContent(),/pending/);await capture('admin-'+width);await capture('compliance-admin-'+width);
+ await signIn('admin');assert.ok(await page.locator('#adminModeNav').isVisible());assert.equal(await page.locator('#adminPanel').isVisible(),false);await page.locator('#adminMode').click();assert.equal(await page.locator('#overview').isVisible(),false);assert.ok(await page.locator('#adminPanel').isVisible());assert.ok(await page.locator('#complianceAdmin').isVisible());assert.match(await page.locator('#complianceQueue').textContent(),/pending/);await capture('admin-'+width);await capture('compliance-admin-'+width);await page.locator('#memberMode').click();assert.ok(await page.locator('#overview').isVisible());assert.equal(await page.locator('#adminPanel').isVisible(),false);
  await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
  await page.goto(base+'/community/treasury/');
  await waitText('#liqStatus',v=>v==='No verified blockchain snapshot available.');
