@@ -26,6 +26,19 @@ async function start(){
  const mail=[];const app=express();app.disable('x-powered-by');
  app.use((req,res,next)=>{if(req.get('host')!=='127.0.0.1:8765')return res.sendStatus(403);res.set('Cache-Control','no-store');res.set('Referrer-Policy','no-referrer');res.set('X-Content-Type-Options','nosniff');if(req.method!=='GET'&&req.get('origin')!==origin)return res.sendStatus(403);next();});
  app.use(express.json({limit:'16kb'}));
+ // Optional sanitized website bundle, extracted locally into website-preview.
+ const website=path.resolve(__dirname,'../website-preview');
+ if(fs.existsSync(path.join(website,'URU_PREVIEW_ONLY.txt'))&&fs.existsSync(path.join(website,'index.html'))){
+ app.use((req,res,next)=>{
+ if(req.path.startsWith('/community')||req.path.startsWith('/api')||req.path.startsWith('/preview-mail'))return next();
+ if(req.method!=='GET'&&req.method!=='HEAD')return res.sendStatus(405);
+ res.set('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+ next();
+ },(req,res,next)=>{
+ if(req.path.startsWith('/community')||req.path.startsWith('/api')||req.path.startsWith('/preview-mail'))return next();
+ return express.static(website,{dotfiles:'deny',index:'index.html',redirect:false})(req,res,next);
+ });
+ }
  app.get('/',(req,res)=>res.type('text').send('URU LOCAL TEST ONLY\nCommunity: '+origin+'/community/\nTreasury and liquidity: '+origin+'/community/treasury/\nSimulated email: '+origin+'/preview-mail\nNo payments, no wallet connections, no live data.'));
  app.get('/preview-mail',(req,res)=>res.json(mail.map(m=>({email:m.email,purpose:m.purpose,link:origin+'/community/'+(m.purpose==='verify'?'verify':'reset')+'#token='+m.token}))));
  app.use('/api/buy',(req,res)=>res.sendStatus(503));
