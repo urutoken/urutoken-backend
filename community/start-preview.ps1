@@ -1,4 +1,4 @@
-param([switch]$CheckOnly,[switch]$NoBrowser)
+param([switch]$CheckOnly,[switch]$NoBrowser,[switch]$FullWebsiteTest)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $container = $null
@@ -55,7 +55,22 @@ try {
   if (!$ready) { throw 'Local preview readiness timed out.' }
   Get-Content $out
   Write-Host 'LOCAL DEMO ONLY. No production or live payments. Keep this window open.'
-  if (!$NoBrowser) { Start-Process 'http://127.0.0.1:8765/community/' }
+  if ($FullWebsiteTest) {
+    if (!(Test-Path 'website-preview/URU_PREVIEW_ONLY.txt') -or !(Test-Path 'website-preview/index.html')) { throw 'Extract the sanitized website ZIP into the backend root first.' }
+    if (!(Test-Path 'node_modules/playwright/package.json')) {
+      & $npm install --ignore-scripts --no-audit --no-fund --package-lock=false --no-save playwright@1.51.1
+      if ($LASTEXITCODE -ne 0) { throw 'Playwright installation failed.' }
+    }
+    & $node 'node_modules/playwright/cli.js' install chromium
+    if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed.' }
+    & $node --test 'community/public-preview.browser.test.js'
+    if ($LASTEXITCODE -ne 0) { throw 'Public website audit failed; inspect the test output and public-preview-screenshots.' }
+    Write-Host 'Public website audit passed. See public-preview-screenshots.'
+  }
+  if (!$NoBrowser) {
+    if ((Test-Path 'website-preview/URU_PREVIEW_ONLY.txt') -and (Test-Path 'website-preview/index.html')) { Start-Process 'http://127.0.0.1:8765/' }
+    else { Start-Process 'http://127.0.0.1:8765/community/' }
+  }
   Read-Host 'Press Enter to stop the preview and delete its test database' | Out-Null
 } finally {
   if ($process -and !$process.HasExited) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue; $process.WaitForExit(5000) | Out-Null }
