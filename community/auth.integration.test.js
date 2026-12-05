@@ -16,7 +16,7 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  try{
  await root.query('CREATE SCHEMA '+schema);
  pool=new Pool({connectionString:url.href,options:'-c search_path='+schema});
- for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql','010_member_proof.sql','011_security.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
+ for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql','010_member_proof.sql','011_security.sql','012_session_security.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
  const mail=[];
  const origin='https://staging.example.test';
  const app=express();app.use(express.json({limit:'16kb'}));
@@ -282,6 +282,10 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  const second=await req('/login',{email,password:newPassword});assert.equal(second.status,200);
  assert.equal((await req('/logout',{},second.data.token)).status,200);
  assert.equal((await req('/me',undefined,second.data.token)).status,401);
+ const idle=await req('/login',{email,password:newPassword});assert.equal(idle.status,200);
+ await pool.query("UPDATE community_sessions SET last_seen_at=now()-interval '31 minutes' WHERE token_hash=$1",[require('./auth').hash(idle.data.token)]);
+ assert.equal((await req('/me',undefined,idle.data.token)).status,401);
+ await pool.query("DELETE FROM community_auth_limits WHERE key IN ($1,$2)",['email:'+require('./auth').hash(email),'ip:'+require('./auth').hash('::ffff:127.0.0.1')]);
  const third=await req('/login',{email,password:newPassword});assert.equal(third.status,200);
  await pool.query("UPDATE community_members SET status='suspended' WHERE email=$1",[email]);
  assert.equal((await req('/me',undefined,third.data.token)).status,401);

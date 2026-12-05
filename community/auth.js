@@ -18,7 +18,7 @@ async function passwordMatches(p, stored) {
  return crypto.timingSafeEqual(derived,Buffer.from(key,'hex'));
 }
 const publicMember = m => ({uruId:'URU-'+m.id.toUpperCase(),name:m.display_name,role:m.role});
-function createAuthRouter({pool,sendMail,origin,verificationOrigin=origin}) {
+function createAuthRouter({pool,sendMail,origin,verificationOrigin=origin,adminMfaKey=null}) {
  const express=require('express');
  if (!pool || typeof sendMail !== 'function' || !/^https:\/\/[^/]+$/.test(origin)) throw new Error('Auth configuration missing');
  const router=express.Router();
@@ -49,7 +49,7 @@ function createAuthRouter({pool,sendMail,origin,verificationOrigin=origin}) {
    const header=req.get('authorization')||'';
    const raw=header.startsWith('Bearer ')?header.slice(7):'';
    if(!validToken(raw)) return res.sendStatus(401);
-   const r=await pool.query(`SELECT m.id,m.display_name,m.role FROM community_sessions s JOIN community_members m ON m.id=s.member_id WHERE s.token_hash=$1 AND s.expires_at>now() AND m.status='active' AND m.email_verified_at IS NOT NULL`,[hash(raw)]);
+   const r=await pool.query(`UPDATE community_sessions s SET last_seen_at=now() FROM community_members m WHERE s.member_id=m.id AND s.token_hash=$1 AND s.expires_at>now() AND s.last_seen_at>now()-interval '30 minutes' AND m.status='active' AND m.email_verified_at IS NOT NULL AND (NOT $2::boolean OR m.role<>'admin' OR s.admin_mfa_verified) RETURNING m.id,m.display_name,m.role`,[hash(raw),!!adminMfaKey]);
    if(!r.rowCount) return res.sendStatus(401);
    req.communityMember=r.rows[0]; req.sessionHash=hash(raw); next();
  });
@@ -84,9 +84,11 @@ function createAuthRouter({pool,sendMail,origin,verificationOrigin=origin}) {
    const c=await pool.connect();
    try {
      await c.query('BEGIN');
-     const locked=await c.query("SELECT id FROM community_members WHERE id=$1 AND password_hash=$2 AND status='active' AND email_verified_at IS NOT NULL FOR UPDATE",[m.id,m.password_hash]);
+     const locked=await c.query("SELECT id,role FROM community_members WHERE id=$1 AND password_hash=$2 AND status='active' AND email_verified_at IS NOT NULL FOR UPDATE",[m.id,m.password_hash]);
      if(!locked.rowCount){await c.query('ROLLBACK');return res.sendStatus(401);}
-     await c.query("INSERT INTO community_sessions(token_hash,member_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",[hash(raw),m.id]);
+     const needsMfa=!!adminMfaKey&&locked.rows[0].role==='admin';
+     if(needsMfa&&!await require('./admin-mfa').consume(c,m.id,req.body?.otp,adminMfaKey)){await c.query('ROLLBACK');return res.status(401).json({error:'Admin verification required'});}
+     await c.query("INSERT INTO community_sessions(token_hash,member_id,expires_at,admin_mfa_verified) VALUES($1,$2,now()+interval '8 hours',$3)",[hash(raw),m.id,needsMfa]);
      await c.query('COMMIT');
    } catch(e){await c.query('ROLLBACK');throw e;} finally{c.release();}
    res.json({token:raw,expiresIn:28800,member:publicMember(m)});

@@ -9,6 +9,7 @@ function mountCommunity(app,env=process.env){
  if(origin.protocol!=='https:'||origin.origin!==env.COMMUNITY_ORIGIN||['urutoken.com','www.urutoken.com'].includes(origin.hostname))throw new Error('Staging HTTPS origin required');
  if(!env.COMMUNITY_EMAIL_API_KEY||!env.COMMUNITY_EMAIL_FROM)throw new Error('Email configuration required');
  const {stagingDatabaseOptions,mountHealth}=require('./infrastructure');
+ const adminMfaKey=require('./admin-mfa').keyFromEnv(env.COMMUNITY_ADMIN_MFA_KEY);
  const pool=new Pool(stagingDatabaseOptions(env));
  pool.on('error',()=>console.error('Community database idle connection error'));
  mountHealth(app,pool);
@@ -26,7 +27,7 @@ function mountCommunity(app,env=process.env){
  app.get(['/community','/community/','/community/verify','/community/reset'],(req,res)=>res.sendFile(path.join(ui,'index.html')));
  app.get('/community/member-proof',(req,res)=>res.sendFile(path.join(ui,'member-proof.html')));
  app.use('/community',express.static(ui,{index:false,dotfiles:'deny'}));
- app.use('/api/community/auth',createAuthRouter({pool,sendMail,origin:origin.origin}));
+ app.use('/api/community/auth',createAuthRouter({pool,sendMail,origin:origin.origin,adminMfaKey}));
  return true;
 }
 module.exports={mountCommunity};

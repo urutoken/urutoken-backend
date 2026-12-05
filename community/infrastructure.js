@@ -1,6 +1,6 @@
 // Staging-only infrastructure checks; no provisioning or network calls at import.
 const {databaseOptions}=require('./db-security');
-const migrations=Object.freeze(['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql','010_member_proof.sql','011_security.sql']);
+const migrations=Object.freeze(['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql','010_member_proof.sql','011_security.sql','012_session_security.sql']);
 function stagingDatabaseOptions(env){
  if(env.COMMUNITY_ENV!=='staging'||!env.COMMUNITY_DATABASE_URL)throw Error('Dedicated staging database required');
  const options=databaseOptions({DATABASE_URL:env.COMMUNITY_DATABASE_URL,DATABASE_CA:env.COMMUNITY_DB_CA});
