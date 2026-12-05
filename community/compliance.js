@@ -27,7 +27,7 @@ function mountCompliance(router,{pool,session,wrap}){
  router.post('/admin/compliance/review',session,admin,wrap(async(req,res)=>{
  const {memberId,decision}=req.body||{};
  if(Object.keys(req.body||{}).length!==2||typeof memberId!=='string'||!uuid.test(memberId)||!['reject','reopen'].includes(decision)||memberId.toLowerCase()===req.communityMember.id.toLowerCase())return res.sendStatus(400);
- const r=await pool.query(`WITH actor AS (SELECT id FROM community_members WHERE id=$1 AND role='admin' AND status='active' FOR UPDATE),
+ const r=await pool.query(`WITH actor AS (SELECT id FROM community_members WHERE id=$1 AND role='admin' AND status='active' AND email_verified_at IS NOT NULL FOR UPDATE),
  changed AS (UPDATE community_compliance SET status=$3,updated_at=now() WHERE member_id=$2 AND status=$4 AND EXISTS(SELECT 1 FROM actor) RETURNING member_id)
  INSERT INTO community_compliance_audit(actor_id,member_id,action) SELECT $1,member_id,$5 FROM changed RETURNING id`,[req.communityMember.id,memberId,decision==='reject'?'rejected':'pending',decision==='reject'?'pending':'rejected',decision]);
  if(!r.rowCount)return res.sendStatus(409);res.json(eligibility());

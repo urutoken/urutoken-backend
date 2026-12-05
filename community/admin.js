@@ -43,6 +43,7 @@ function mountAdmin(router,{pool,session,wrap}){
  await c.query('UPDATE community_members SET status=$2 WHERE id=$1',[id,status]);
  await c.query('DELETE FROM community_sessions WHERE member_id=$1',[id]);
  await c.query('DELETE FROM community_auth_tokens WHERE member_id=$1',[id]);
+ await c.query('DELETE FROM community_member_proofs WHERE member_id=$1',[id]);
  await audit(c,actor,'member_status',id,{old:m.status,new:status,reason:reason.trim()});return {data:{success:true,changed:true}};
  });
  }));
@@ -61,7 +62,7 @@ function mountAdmin(router,{pool,session,wrap}){
  }));
  router.post('/admin/export',session,admin,wrap(async(req,res)=>{
  const c=await pool.connect();try{await c.query('BEGIN');const actor=req.communityMember.id;
- const a=await c.query("SELECT id FROM community_members WHERE id=$1 AND role='admin' AND status='active' FOR UPDATE",[actor]);if(!a.rowCount){await c.query('ROLLBACK');return res.sendStatus(403);}
+ const a=await c.query("SELECT id FROM community_members WHERE id=$1 AND role='admin' AND status='active' AND email_verified_at IS NOT NULL FOR UPDATE",[actor]);if(!a.rowCount){await c.query('ROLLBACK');return res.sendStatus(403);}
  const r=await c.query('SELECT id,display_name,status,role,created_at FROM community_members ORDER BY created_at DESC,id LIMIT 10001');
  if(r.rows.length>10000){await c.query('ROLLBACK');return res.status(409).json({error:'Export exceeds 10000 rows'});}
  const csv=['id,name,status,role,created_at',...r.rows.map(m=>[m.id,m.display_name,m.status,m.role,m.created_at.toISOString()].map(csvCell).join(','))].join('\r\n');

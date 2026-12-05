@@ -25,7 +25,7 @@ function createAuthRouter({pool,sendMail,origin,verificationOrigin=origin}) {
  const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
  const ok=res=>res.json({success:true});
  router.use((req,res,next)=>{
-   res.set('Cache-Control','no-store');
+   res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});
    if(req.method!=='GET' && req.get('origin')!==origin) return res.sendStatus(403);
    next();
  });
@@ -106,11 +106,23 @@ function createAuthRouter({pool,sendMail,origin,verificationOrigin=origin}) {
      const id=r.rows[0].member_id;
      const updated=await c.query("UPDATE community_members SET password_hash=$1 WHERE id=$2 AND status='active'",[newHash,id]);
      await c.query('DELETE FROM community_sessions WHERE member_id=$1',[id]);
+     await c.query('DELETE FROM community_member_proofs WHERE member_id=$1',[id]);
      await c.query('COMMIT'); if(!updated.rowCount)return res.sendStatus(400);ok(res);
    }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  }));
  router.get('/me',session,(req,res)=>res.json(publicMember(req.communityMember)));
  router.post('/logout',session,wrap(async(req,res)=>{await pool.query('DELETE FROM community_sessions WHERE token_hash=$1',[req.sessionHash]);ok(res);}));
+ // Central admin namespace guard, independent of UI and individual route guards.
+ // Disabled approval endpoint remains fail-closed (503) for authenticated users.
+ router.use('/admin',session,wrap(async(req,res,next)=>{
+ if(req.path==='/compliance/approve')return next();
+ if(req.communityMember.role!=='admin')return res.sendStatus(403);
+ const key='admin-api:'+req.communityMember.id;
+ const r=await pool.query(`INSERT INTO community_auth_limits(key,hits,expires_at) VALUES($1,1,now()+interval '1 minute')
+ ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN community_auth_limits.expires_at<=now() THEN 1 ELSE LEAST(community_auth_limits.hits+1,1000000) END,
+ expires_at=CASE WHEN community_auth_limits.expires_at<=now() THEN now()+interval '1 minute' ELSE community_auth_limits.expires_at END RETURNING hits`,[key]);
+ if(r.rows[0].hits>120){res.set('Retry-After','60');return res.sendStatus(429);}next();
+ }));
  router.get('/admin/check',session,(req,res)=>req.communityMember.role==='admin'?ok(res):res.sendStatus(403));
  require('./dashboard').mountDashboard(router,{pool,session,wrap});
  require('./member-proof').mountMemberProof(router,{pool,session,wrap,verificationOrigin});

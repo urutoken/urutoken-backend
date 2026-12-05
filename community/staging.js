@@ -8,7 +8,7 @@ function mountCommunity(app,env=process.env){
  const origin=new URL(env.COMMUNITY_ORIGIN);
  if(origin.protocol!=='https:'||origin.origin!==env.COMMUNITY_ORIGIN||['urutoken.com','www.urutoken.com'].includes(origin.hostname))throw new Error('Staging HTTPS origin required');
  if(!env.COMMUNITY_EMAIL_API_KEY||!env.COMMUNITY_EMAIL_FROM)throw new Error('Email configuration required');
- const pool=new Pool({connectionString:env.COMMUNITY_DATABASE_URL,ssl:{rejectUnauthorized:true,...(env.COMMUNITY_DB_CA?{ca:env.COMMUNITY_DB_CA}:{})}});
+ const pool=new Pool({connectionString:env.COMMUNITY_DATABASE_URL,connectionTimeoutMillis:5000,statement_timeout:10000,idle_in_transaction_session_timeout:15000,max:10,ssl:{rejectUnauthorized:true,...(env.COMMUNITY_DB_CA?{ca:env.COMMUNITY_DB_CA}:{})}});
  const sendMail=async({email,purpose,token})=>{
    const subject=purpose==='verify'?'Verify your URU account':'Reset your URU password';
    const link=origin.origin+'/community/'+(purpose==='verify'?'verify':'reset')+'#token='+token;

@@ -16,7 +16,7 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  try{
  await root.query('CREATE SCHEMA '+schema);
  pool=new Pool({connectionString:url.href,options:'-c search_path='+schema});
- for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql','010_member_proof.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
+ for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql','010_member_proof.sql','011_security.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
  const mail=[];
  const origin='https://staging.example.test';
  const app=express();app.use(express.json({limit:'16kb'}));
@@ -266,11 +266,17 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  assert.equal((await req('/admin/check',undefined,session)).status,403);
  await pool.query("UPDATE community_members SET role='admin' WHERE email=$1",[email]);
  assert.equal((await req('/admin/check',undefined,session)).status,200);
+ await pool.query("INSERT INTO community_auth_limits(key,hits,expires_at) VALUES($1,120,now()+interval '1 minute') ON CONFLICT(key) DO UPDATE SET hits=120,expires_at=now()+interval '1 minute'",['admin-api:'+memberId]);
+ assert.equal((await req('/admin/check',undefined,session)).status,429);
+ await pool.query("DELETE FROM community_auth_limits WHERE key=$1",['admin-api:'+memberId]);
+ assert.equal((await req('/admin/check',undefined,session)).status,200);
  await pool.query("UPDATE community_members SET role='member' WHERE email=$1",[email]);
  assert.equal((await req('/logout',{},session,'https://wrong.example')).status,403);
  assert.equal((await req('/forgot-password',{email})).status,200);
  const reset=mail.at(-1).token;
+ const beforeResetProof=await req('/member-proof/issue',{},session);assert.equal(beforeResetProof.status,200);const resetProofCode=new URLSearchParams(new URL(beforeResetProof.data.url).hash.slice(1)).get('proof');
  assert.equal((await req('/reset-password',{token:reset,password:newPassword})).status,200);
+ assert.deepEqual((await req('/member-proof/check',{proof:resetProofCode})).data,{valid:false});
  assert.equal((await req('/reset-password',{token:reset,password:newPassword})).status,400);
  assert.equal((await req('/me',undefined,session)).status,401);
  const second=await req('/login',{email,password:newPassword});assert.equal(second.status,200);

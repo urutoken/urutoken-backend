@@ -11,7 +11,7 @@ async function main(){
  await c.query('BEGIN');
  await c.query('SELECT pg_advisory_xact_lock(847291)');
  await c.query('CREATE TABLE IF NOT EXISTS community_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
- for(const name of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql','010_member_proof.sql']){
+ for(const name of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql','010_member_proof.sql','011_security.sql']){
  const found=await c.query('SELECT name FROM community_migrations WHERE name=$1',[name]);
  if(found.rowCount)continue;
  const sql=fs.readFileSync(path.join(__dirname,name),'utf8').replace(/^\s*(?:--[^\n]*\n\s*)?BEGIN;\s*/i,'').replace(/COMMIT;\s*$/i,'');
