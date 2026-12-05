@@ -15,7 +15,7 @@ async function start(){
  async function close(){if(server)await new Promise(r=>server.close(r));if(pool)await pool.end();if(created)await root.query('DROP SCHEMA '+schema+' CASCADE');await root.end();}
  try{
  await root.query('CREATE SCHEMA '+schema);created=true;
- pool=new Pool({connectionString:url,ssl:false,options:'-c search_path='+schema});
+ pool=new Pool({connectionString:url,ssl:false,connectionTimeoutMillis:3000,statement_timeout:10000,options:'-c search_path='+schema});
  for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql','010_member_proof.sql','011_security.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
  const accounts=[];
  for(const role of ['member','admin']){
@@ -26,6 +26,7 @@ async function start(){
  const mail=[];const app=express();app.disable('x-powered-by');
  app.use((req,res,next)=>{if(req.get('host')!=='127.0.0.1:8765')return res.sendStatus(403);res.set('Cache-Control','no-store');res.set('Referrer-Policy','no-referrer');res.set('X-Content-Type-Options','nosniff');if(req.method!=='GET'&&req.get('origin')!==origin)return res.sendStatus(403);next();});
  app.use(express.json({limit:'16kb'}));
+ require('./infrastructure').mountHealth(app,pool,{local:true});
  // Optional sanitized website bundle, extracted locally into website-preview.
  const website=path.resolve(__dirname,'../website-preview');
  if(fs.existsSync(path.join(website,'URU_PREVIEW_ONLY.txt'))&&fs.existsSync(path.join(website,'index.html'))){

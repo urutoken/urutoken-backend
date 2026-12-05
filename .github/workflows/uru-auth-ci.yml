@@ -38,7 +38,7 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - run: find community routes -name '*.js' -print0 | xargs -0 -r -n 1 node --check
-      - run: node --test community/auth.test.js community/auth.integration.test.js community/treasury.test.js community/token-observation.test.js community/vesting-observation.test.js community/treasury-proof.test.js community/presale-security.test.js community/advanced-security.test.js community/liquidity.test.js
+      - run: node --test community/auth.test.js community/auth.integration.test.js community/treasury.test.js community/token-observation.test.js community/vesting-observation.test.js community/treasury-proof.test.js community/infrastructure.test.js community/presale-security.test.js community/advanced-security.test.js community/liquidity.test.js
 
   preview:
     runs-on: ubuntu-24.04
