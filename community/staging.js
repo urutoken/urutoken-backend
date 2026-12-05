@@ -13,6 +13,7 @@ function mountCommunity(app,env=process.env){
  const pool=new Pool(stagingDatabaseOptions(env));
  pool.on('error',()=>console.error('Community database idle connection error'));
  mountHealth(app,pool);
+ if(env.COMMUNITY_DB_SCHEMA==='uru_private')app.use('/api/community/auth',async(req,res,next)=>{try{const r=await pool.query("SELECT current_user AS role, current_schema() AS schema, count(*)::int AS applied FROM community_migrations WHERE name=ANY($1::text[])",[require('./infrastructure').migrations]);const x=r.rows[0];if(x.role!=='uru_community_runtime'||x.schema!=='uru_private'||x.applied!==require('./infrastructure').migrations.length)return res.status(503).json({error:'Community database unavailable'});next();}catch{return res.status(503).json({error:'Community database unavailable'});}});
  const sendMail=async({email,purpose,token})=>{
    const subject=purpose==='verify'?'Verify your URU account':'Reset your URU password';
    const link=origin.origin+'/community/'+(purpose==='verify'?'verify':'reset')+'#token='+token;

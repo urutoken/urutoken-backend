@@ -5,6 +5,7 @@ const path=require('node:path');
 async function main(){
  const e=process.env;
  if(e.COMMUNITY_ENV!=='staging'||!e.COMMUNITY_DATABASE_URL||e.COMMUNITY_DATABASE_URL===e.DATABASE_URL||e.COMMUNITY_MIGRATION_APPROVED!=='yes')throw new Error('Explicit dedicated staging migration approval required');
+ if(e.COMMUNITY_DB_SCHEMA)throw new Error('Private cloud schema migrations require separate authorized database administration');
  const {stagingDatabaseOptions,migrations}=require('./infrastructure');
  const pool=new Pool(stagingDatabaseOptions(e));
  const c=await pool.connect();

@@ -6,7 +6,11 @@ function stagingDatabaseOptions(env){
  const options=databaseOptions({DATABASE_URL:env.COMMUNITY_DATABASE_URL,DATABASE_CA:env.COMMUNITY_DB_CA});
  const target=u=>{const x=new URL(u);return [x.hostname.toLowerCase(),x.port||'5432',decodeURIComponent(x.pathname)].join('|');};
  if(env.DATABASE_URL&&target(env.COMMUNITY_DATABASE_URL)===target(env.DATABASE_URL))throw Error('Staging database must be separate');
- return {...options,max:10,idle_in_transaction_session_timeout:15000,idleTimeoutMillis:30000};
+ const schema=env.COMMUNITY_DB_SCHEMA;
+ if(schema!==undefined&&schema!=='uru_private')throw Error('Invalid private schema');
+ const u=new URL(env.COMMUNITY_DATABASE_URL);
+ if(schema&&(!['uru_community_runtime'].includes(decodeURIComponent(u.username).split('.')[0])||u.search))throw Error('Private schema requires restricted runtime URL without overrides');
+ return {...options,...(schema?{options:'-c search_path=uru_private,pg_catalog'}:{}),max:10,idle_in_transaction_session_timeout:15000,idleTimeoutMillis:30000};
 }
 function mountHealth(app,pool,{local=false}={}){
  app.get('/api/community/health/live',(req,res)=>{res.set('Cache-Control','no-store');res.json({status:'ok'});});
