@@ -66,6 +66,7 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  }
  assert.equal(await page.locator('.site-header nav a[href="/community/treasury/"]').count(),1);
  await capture('integrated-community-'+width);
+ await page.locator('#issueProof').click();await waitText('#status',v=>v==='Membership QR generated.');assert.ok(await page.locator('#proofCard').isVisible());const proofPage=await context.newPage();await proofPage.goto(await page.locator('#proofLink').getAttribute('href'));await proofPage.locator('#proofResult').waitFor();await proofPage.waitForFunction(()=>document.getElementById('proofResult').textContent==='Active community membership confirmed.');await proofPage.close();await capture('member-qr-'+width);await page.locator('#revokeProof').click();await waitText('#status',v=>v==='Membership QR revoked.');assert.equal(await page.locator('#proofCard').isVisible(),false);
 
  assert.equal(await page.locator('#adminModeNav').isVisible(),false);
  assert.equal(await page.locator('#adminPanel').isVisible(),false);

@@ -18,7 +18,7 @@ async function passwordMatches(p, stored) {
  return crypto.timingSafeEqual(derived,Buffer.from(key,'hex'));
 }
 const publicMember = m => ({uruId:'URU-'+m.id.toUpperCase(),name:m.display_name,role:m.role});
-function createAuthRouter({pool,sendMail,origin}) {
+function createAuthRouter({pool,sendMail,origin,verificationOrigin=origin}) {
  const express=require('express');
  if (!pool || typeof sendMail !== 'function' || !/^https:\/\/[^/]+$/.test(origin)) throw new Error('Auth configuration missing');
  const router=express.Router();
@@ -113,6 +113,7 @@ function createAuthRouter({pool,sendMail,origin}) {
  router.post('/logout',session,wrap(async(req,res)=>{await pool.query('DELETE FROM community_sessions WHERE token_hash=$1',[req.sessionHash]);ok(res);}));
  router.get('/admin/check',session,(req,res)=>req.communityMember.role==='admin'?ok(res):res.sendStatus(403));
  require('./dashboard').mountDashboard(router,{pool,session,wrap});
+ require('./member-proof').mountMemberProof(router,{pool,session,wrap,verificationOrigin});
  require('./rewards').mountRewards(router,{pool,session,wrap});
  require('./admin').mountAdmin(router,{pool,session,wrap});
  require('./utility').mountUtility(router,{pool,session,wrap});

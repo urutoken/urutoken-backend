@@ -16,7 +16,7 @@ async function start(){
  try{
  await root.query('CREATE SCHEMA '+schema);created=true;
  pool=new Pool({connectionString:url,ssl:false,options:'-c search_path='+schema});
- for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
+ for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql','010_member_proof.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
  const accounts=[];
  for(const role of ['member','admin']){
  const email=role+'@example.test',password=randomBytes(18).toString('hex');
@@ -47,9 +47,10 @@ async function start(){
  app.use('/community',(req,res,next)=>{res.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");next();});
  const ui=path.join(__dirname,'ui');
  app.get(['/community','/community/','/community/verify','/community/reset'],(req,res)=>res.sendFile(path.join(ui,'index.html')));
+ app.get('/community/member-proof',(req,res)=>res.sendFile(path.join(ui,'member-proof.html')));
  app.use('/community',express.static(ui,{index:false,dotfiles:'deny'}));
  // Existing auth router requires HTTPS origin. Translate only the exact verified loopback origin after host/origin checks above.
- app.use('/api/community/auth',(req,res,next)=>{if(req.get('origin')===origin)req.headers.origin='https://local-preview.invalid';if(['register','resend-verification','forgot-password'].includes(req.path.slice(1))&&(!/^[a-z0-9._+-]+@example\.test$/i.test(req.body?.email||'')))return res.sendStatus(400);next();},createAuthRouter({pool,origin:'https://local-preview.invalid',sendMail:async m=>{mail.push(m);if(mail.length>100)mail.shift();}}));
+ app.use('/api/community/auth',(req,res,next)=>{if(req.get('origin')===origin)req.headers.origin='https://local-preview.invalid';if(['register','resend-verification','forgot-password'].includes(req.path.slice(1))&&(!/^[a-z0-9._+-]+@example\.test$/i.test(req.body?.email||'')))return res.sendStatus(400);next();},createAuthRouter({pool,origin:'https://local-preview.invalid',verificationOrigin:origin,sendMail:async m=>{mail.push(m);if(mail.length>100)mail.shift();}}));
  server=app.listen(8765,'127.0.0.1');
  await new Promise((resolve,reject)=>{server.once('listening',resolve);server.once('error',reject);});
  console.log('LOCAL TEST ONLY — '+origin);for(const a of accounts)console.log(a.role+' login: '+a.email+' / '+a.password);

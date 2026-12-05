@@ -16,7 +16,7 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  try{
  await root.query('CREATE SCHEMA '+schema);
  pool=new Pool({connectionString:url.href,options:'-c search_path='+schema});
- for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
+ for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql','010_member_proof.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
  const mail=[];
  const origin='https://staging.example.test';
  const app=express();app.use(express.json({limit:'16kb'}));
@@ -39,6 +39,7 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  assert.equal((await req('/login',{email,password:attacker})).status,401);
  const login=await req('/login',{email,password});assert.equal(login.status,200);assert.equal(login.data.member.role,'member');
  const session=login.data.token;
+ const issue=await req('/member-proof/issue',{},session);assert.equal(issue.status,200);const proof=new URLSearchParams(new URL(issue.data.url).hash.slice(1)).get('proof');assert.equal(issue.data.modules.length,issue.data.size**2);assert.deepEqual((await req('/member-proof/check',{proof})).data,{valid:true});assert.equal((await req('/member-proof/issue',{})).status,401);assert.deepEqual((await req('/member-proof/check',{proof:'x'})).data,{valid:false});const next=await req('/member-proof/issue',{},session);assert.deepEqual((await req('/member-proof/check',{proof})).data,{valid:false});const nextProof=new URLSearchParams(new URL(next.data.url).hash.slice(1)).get('proof');await pool.query("UPDATE community_member_proofs SET expires_at=now()-interval '1 second'");assert.deepEqual((await req('/member-proof/check',{proof:nextProof})).data,{valid:false});const freshProof=await req('/member-proof/issue',{},session);const rawProof=new URLSearchParams(new URL(freshProof.data.url).hash.slice(1)).get('proof');await pool.query("UPDATE community_members SET status='suspended' WHERE email=$1",[email]);assert.deepEqual((await req('/member-proof/check',{proof:rawProof})).data,{valid:false});await pool.query("UPDATE community_members SET status='active' WHERE email=$1",[email]);assert.equal((await req('/member-proof/revoke',{},session)).status,200);assert.deepEqual((await req('/member-proof/check',{proof:rawProof})).data,{valid:false});
 
  // Stage 11J: ephemeral EOA signatures only; never broadcast transactions.
  const {Wallet}=require('ethers');
