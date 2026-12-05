@@ -19,7 +19,9 @@ function mountHealth(app,pool,{local=false}={}){
  res.set('Cache-Control','no-store');
  if(!pending){pending=(async()=>{
  try{const r=await pool.query(local?'SELECT 1 AS ok':"SELECT count(*)::int AS applied FROM community_migrations WHERE name=ANY($1::text[])",local?[]:[migrations]);
- return local?r.rows[0]?.ok===1:r.rows[0]?.applied===migrations.length;}catch{return false;}
+ const ready=local?r.rows[0]?.ok===1:r.rows[0]?.applied===migrations.length;
+ if(!ready)console.error('Community readiness: migration count mismatch');
+ return ready;}catch(e){const code=typeof e?.code==='string'&&/^[A-Z0-9_]{1,64}$/.test(e.code)?e.code:'UNKNOWN';console.error('Community readiness database error code='+code);return false;}
  })().finally(()=>{pending=null;});}
  const ok=await pending;res.status(ok?200:503).json({status:ok?'ready':'not_ready'});
  });
