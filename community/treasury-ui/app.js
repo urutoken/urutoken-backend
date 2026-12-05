@@ -1,12 +1,13 @@
 'use strict';
 const $=id=>document.getElementById(id);
+async function boundedJson(path){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(45000)});if(!r.ok)throw Error('Unavailable');return r.json();}
 function line(parent,text,tag='p'){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e;}
 async function refresh(){
  $('refresh').disabled=true;$('status').textContent='Loading…';$('live').replaceChildren();$('history').replaceChildren();
  try{
- const response=await fetch('/api/community/treasury',{cache:'no-store'});if(!response.ok)throw Error('Unavailable');const d=await response.json();
+ const d=await boundedJson('/api/community/treasury');
  $('allocations').replaceChildren();for(const a of d.allocations){const row=document.createElement('div');row.className='allocation';line(row,a.name+' · '+a.percent+'% · '+a.documentedTokens+' URU');const p=document.createElement('progress');p.max=100;p.value=a.percent;p.setAttribute('aria-label',a.name+' allocation');row.append(p);$('allocations').append(row);}
- $('vesting').textContent='Documented vesting: '+d.documentedVestingDays+' days. Actual locked balance and vesting schedule not verified.';
+ $('vesting').textContent='Published vesting duration: '+d.documentedVestingDays+' days. See the separate on-chain observation above; independent lock audit not established.';
  $('status').textContent=d.status==='observed'?'Ethereum RPC snapshot (not an independent audit)':d.status==='unconfigured'?'Live RPC not configured. Documentation only.':'Live data unavailable. Documentation only.';
  if(d.live){line($('live'),'Finalized block: '+d.live.block);if(Number.isSafeInteger(d.live.blockTimestamp)&&d.live.blockTimestamp>0&&d.live.blockTimestamp<8640000000000)line($('live'),'Block time (UTC): '+new Date(d.live.blockTimestamp*1000).toISOString());if(/^0x[0-9a-f]{64}$/i.test(d.live.blockHash||''))line($('live'),'Block hash: '+d.live.blockHash);line($('live'),'On-chain total supply: '+d.live.totalSupply+' URU');const t=d.live.treasury;if(t){line($('live'),'Configured treasury: '+t.address);line($('live'),t.identity);line($('live'),'ETH: '+t.eth);line($('live'),'URU: '+t.uru);line($('live'),'Signature threshold: '+t.threshold+' of '+t.owners.length);for(const owner of t.owners)line($('live'),owner);const a=document.createElement('a');a.href='https://etherscan.io/address/'+t.address;a.textContent='Treasury transaction history on Etherscan';a.rel='noreferrer';$('history').append(a);}else line($('live'),'Treasury address not configured.');}
  }catch(e){$('status').textContent='Snapshot unavailable. No live values shown.';}
@@ -18,7 +19,7 @@ function link(parent,address,label){if(typeof address!=='string'||!/^0x[0-9a-f]{
 async function refreshLiquidity(){
  const metrics=$('liqMetrics'),pools=$('liqPools');metrics.replaceChildren();pools.replaceChildren();$('liqCoverage').textContent='';$('liqStatus').textContent='Loading…';
  try{
- const response=await fetch('/api/community/liquidity',{cache:'no-store'});if(!response.ok)throw Error('Unavailable');const d=await response.json();
+ const d=await boundedJson('/api/community/liquidity');
  $('liqCoverage').textContent='Coverage: Uniswap V2 Ethereum WETH, USDC and USDT pairs only. Other pools are not assessed.';
  if(d.status!=='observed'||d.chainId!==1||!Number.isSafeInteger(d.observed?.block)||!Array.isArray(d.pools)){ $('liqStatus').textContent='No verified blockchain snapshot available.';return;}
  const o=d.observed;$('liqStatus').textContent='RPC observation at finalized block '+o.block+' (not an independent audit)';
@@ -32,7 +33,7 @@ async function refreshLiquidity(){
 }
 async function refreshToken(){
  const out=$('tokenObservation'),status=$('tokenObservationStatus');out.replaceChildren();status.textContent='Loading…';
- try{const r=await fetch('/api/community/token',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();
+ try{const d=await boundedJson('/api/community/token');
  if(d.status!=='observed'||d.chainId!==1||!d.observed){status.textContent=d.status==='unconfigured'?'Live RPC not configured.':'Live token observation unavailable.';return;}
  const o=d.observed;status.textContent='Ethereum RPC observation · not an independent audit';
  for(const [label,value] of [['Name',o.name],['Symbol',o.symbol],['Decimals',o.decimals],['Finalized block',o.block],['Block time (UTC)',new Date(o.blockTimestamp*1000).toISOString()],['Fetched at',o.fetchedAt],['Block hash',o.blockHash],['Runtime bytecode hash',o.bytecodeHash],['Current supply',o.totalSupply+' URU'],['Maximum supply constant',o.maxSupply+' URU'],['Difference from maximum',o.supplyDifference+' URU'],['Current owner',o.owner],['Owner code status',o.ownerType],['Owner matches published initial address',o.ownerMatchesSource?'Yes':'No'],['Current transaction limit',o.maxTx+' URU'],['Current wallet limit',o.maxWallet+' URU']])line(out,label+': '+value);
@@ -42,7 +43,7 @@ async function refreshToken(){
 }
 async function refreshVesting(){
  const out=$('vestingObservation'),status=$('vestingObservationStatus');out.replaceChildren();status.textContent='Loading…';
- try{const r=await fetch('/api/community/vesting',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();
+ try{const d=await boundedJson('/api/community/vesting');
  if(d.status!=='observed'||d.chainId!==1||!Array.isArray(d.observed?.wallets)){status.textContent=d.status==='unconfigured'?'Live vesting RPC not configured.':'Live vesting observation unavailable.';return;}
  const o=d.observed;status.textContent='Ethereum RPC schedule observation · not an independent lock audit';
  line(out,'Finalized block: '+o.block);line(out,'Block time (UTC): '+new Date(o.blockTimestamp*1000).toISOString());line(out,'Block hash: '+o.blockHash);
@@ -53,7 +54,7 @@ async function refreshVesting(){
 }
 async function refreshProof(){
  const out=$('proofMetrics'),status=$('proofStatus');out.replaceChildren();status.textContent='Loading…';
- try{const r=await fetch('/api/community/treasury-proof',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();
+ try{const d=await boundedJson('/api/community/treasury-proof');
  if(d.status!=='observed'||d.chainId!==1||!d.observed){status.textContent=d.status==='unconfigured'?'Live treasury proof RPC not configured.':'Live treasury proof unavailable.';return;}
  const o=d.observed;status.textContent='Finalized Ethereum RPC observation · not an independent audit';
  line(out,'Finalized block: '+o.block);line(out,'Block time (UTC): '+new Date(o.blockTimestamp*1000).toISOString());line(out,'Block hash: '+o.blockHash);
@@ -68,5 +69,6 @@ async function refreshProof(){
  line(out,'Circulating supply: unverified. Market price: unverified.');
  }catch{out.replaceChildren();status.textContent='Treasury proof unavailable. No live values shown.';}
 }
-async function refreshAll(){$('refresh').disabled=true;try{await Promise.all([refresh(),refreshLiquidity(),refreshToken(),refreshVesting(),refreshProof()]);}finally{$('refresh').disabled=false;}}
+let refreshing=false;
+async function refreshAll(){if(refreshing)return;refreshing=true;$('refresh').disabled=true;try{await Promise.allSettled([refresh(),refreshLiquidity(),refreshToken(),refreshVesting(),refreshProof()]);}finally{refreshing=false;$('refresh').disabled=false;}}
 $('refresh').addEventListener('click',refreshAll);refreshAll();

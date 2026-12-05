@@ -78,7 +78,8 @@ function createAuthRouter({pool,sendMail,origin,verificationOrigin=origin,adminM
    const email=normalizeEmail(req.body?.email),p=req.body?.password;if(!email||!validPassword(p))return res.sendStatus(401);
    const r=await pool.query('SELECT id,display_name,role,status,email_verified_at,password_hash FROM community_members WHERE email=$1',[email]);
    const m=r.rows[0];const dummy='0'.repeat(32)+':'+ '0'.repeat(128);
-   const matches=await passwordMatches(p,m?.password_hash||dummy);
+   const stored=m?.password_hash;
+   const matches=await passwordMatches(p,typeof stored==='string'&&/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(stored)?stored:dummy);
    if(!matches||!m||m.status!=='active'||!m.email_verified_at)return res.sendStatus(401);
    const raw=token();
    const c=await pool.connect();
