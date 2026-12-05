@@ -20,7 +20,7 @@ async function api(route,body){
  if(!r.ok){if(r.status===401&&session){session='';showAccess();}throw Error('Request failed ('+r.status+'). Check your details or try again.');}
  return r.json();
 }
-function showAccess(){ adminModeAllowed=false;$('adminModeNav').hidden=true;setWorkspace('member');clearWallet(); clearCompliance(); $('utilityStats').replaceChildren();$('utilityAdmin').replaceChildren();$('utilityAdmin').hidden=true;clearAdmin();$('announcements').replaceChildren();refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
+function showAccess(){ adminModeAllowed=false;$('adminModeNav').hidden=true;setWorkspace('member');clearWallet(); clearCompliance(); $('utilityStats').replaceChildren();$('utilityCards').replaceChildren();$('utilityAdmin').replaceChildren();$('utilityAdmin').hidden=true;clearAdmin();$('announcements').replaceChildren();refreshVersion++;$('access').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;data=null;rewardState=null;historyCursor=null;$('rewardAdmin').hidden=true;for(const id of ['history','leaderboard','rewardSummary','badges','currentConfig'])$(id).replaceChildren();}
 async function refresh(){
  const version=++refreshVersion;
  const [dashboard,rewards,history,board,member]=await Promise.all(['dashboard','rewards','points-history','leaderboard','me'].map(route=>api(route)));
@@ -114,9 +114,24 @@ action('adminArchive',async()=>{await api('admin/announcement-archive',fields($(
 action('adminReload',loadAdmin);
 action('adminExport',async()=>{if(!confirm('Export the limited member report to this device? Keep it confidential.'))return;const r=await api('admin/export',{});const u=URL.createObjectURL(new Blob([r.csv],{type:'text/csv;charset=utf-8'}));try{const a=document.createElement('a');a.href=u;a.download='uru-members.csv';a.click();}finally{URL.revokeObjectURL(u);}await loadAdmin();message('CSV report generated.');});
 
-async function loadUtility(role,version){const r=await api('utility');if(version!==refreshVersion)return;const el=$('utilityStats');el.replaceChildren();for(const s of r.services)line(el,s.name+' · '+s.launchDays+' recorded launch days');const a=$('utilityAdmin');a.replaceChildren();a.hidden=true;if(role==='admin'){const x=await api('admin/utility');if(version!==refreshVersion)return;line(a,'Utility launch requests · last 30 days','h3');for(const s of x.items)line(a,s.service+' · '+s.launch_days+' launch days · '+s.members+' members');a.hidden=false;}}
-async function launchUtility(service){const urls={kunju:'https://wa.me/arivonlearning',maths:'https://game.arivonlearning.com'};const r=await api('utility/launch',{service});if(r.url!==urls[service])throw Error('Unexpected destination');const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Continue to '+service;const el=$('utilityStats');el.append(a);a.focus();message('Launch request recorded. Select Continue to open the service.');}
-action('launchKunju',()=>launchUtility('kunju'));action('launchMaths',()=>launchUtility('maths'));
+const utilityUrls={kunju:'https://wa.me/arivonlearning',maths:'https://game.arivonlearning.com'};
+const statusText={available:'Available',coming_soon:'Coming soon',disabled:'Disabled'};
+async function loadUtility(role,version){
+ const r=await api('utility');if(version!==refreshVersion)return;
+ const el=$('utilityCards');el.replaceChildren();$('utilityStats').replaceChildren();
+ for(const [category,label] of [['education','Learning services'],['adult_finance','Adult-only financial tools (not available)'],['commerce','Future commerce and partners']]){
+ const group=document.createElement('section');group.className='utility-group';line(group,label,'h3');const grid=document.createElement('div');grid.className='utility-grid';group.append(grid);el.append(group);
+ for(const s of r.services.filter(x=>x.category===category)){const card=document.createElement('div');card.className='utility-card';line(card,s.name,'h4');line(card,statusText[s.status]||'Disabled');if(s.category==='education')line(card,s.launchDays+' recorded launch days');
+ if(s.status==='available'&&utilityUrls[s.id]){const b=document.createElement('button');b.type='button';b.textContent='Open '+s.name+' (record launch request)';b.onclick=async()=>{b.disabled=true;try{await launchUtility(s.id);}catch(e){message(e.message);}finally{b.disabled=false;}};card.append(b);}
+ grid.append(card);}
+ }
+ const a=$('utilityAdmin');a.replaceChildren();a.hidden=true;
+ if(role==='admin'){const x=await api('admin/utility');if(version!==refreshVersion)return;line(a,'Utility manager','h3');
+ for(const s of x.services){const form=document.createElement('form');line(form,s.name,'h4');const select=document.createElement('select');select.setAttribute('aria-label','Status for '+s.name);for(const [value,label] of Object.entries(statusText)){if(value==='available'&&!s.canActivate)continue;const opt=document.createElement('option');opt.value=value;opt.textContent=label;select.append(opt);}select.value=s.status;const reason=document.createElement('input');reason.required=true;reason.maxLength=300;reason.placeholder='Reason for change';reason.setAttribute('aria-label','Reason for '+s.name);const b=document.createElement('button');b.textContent='Save status';form.append(select,reason,b);form.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await api('admin/utility/status',{service:s.id,status:select.value,reason:reason.value});await refresh();message('Utility status saved.');}catch(err){message(err.message);}finally{b.disabled=false;}};a.append(form);}
+ line(a,'Utility launch requests · last 30 days','h3');for(const s of x.items)line(a,s.service+' · '+s.launch_days+' launch days · '+s.members+' members');line(a,'Recent utility status changes','h3');for(const h of x.history)line(a,h.detail.service+' · '+h.detail.previous+' → '+h.detail.status+' · '+h.detail.reason);a.hidden=false;}
+}
+async function launchUtility(service){const version=refreshVersion;const r=await api('utility/launch',{service});if(version!==refreshVersion)return;if(!utilityUrls[service]||r.url!==utilityUrls[service])throw Error('Unexpected destination');const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Continue to '+service;const el=$('utilityStats');el.replaceChildren(a);a.focus();message('Launch request recorded. Select Continue to open the service.');}
+
 
 function clearCompliance(){ $('complianceStatus').textContent='Not checked.';$('complianceQueue').replaceChildren();$('complianceAdmin').hidden=true;$('complianceRequest').reset();$('complianceReview').reset();}
 async function loadCompliance(role,version){

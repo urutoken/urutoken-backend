@@ -16,7 +16,7 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  try{
  await root.query('CREATE SCHEMA '+schema);
  pool=new Pool({connectionString:url.href,options:'-c search_path='+schema});
- for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
+ for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
  const mail=[];
  const origin='https://staging.example.test';
  const app=express();app.use(express.json({limit:'16kb'}));
@@ -161,7 +161,7 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  await pool.query('DELETE FROM community_auth_limits WHERE key=$1',['reward:'+memberId]);
  // Stage 6: isolated utility access, no educational data or rewards.
  assert.equal((await req('/utility')).status,401);
- const utilities=await req('/utility',undefined,session);assert.equal(utilities.status,200);assert.equal(utilities.data.services.length,2);
+ const utilities=await req('/utility',undefined,session);assert.equal(utilities.status,200);assert.equal(utilities.data.services.length,6);
  assert.ok(utilities.data.services.every(x=>!x.sso&&!x.verifiedActivity&&!x.rewards&&x.launchDays===0));
  assert.equal((await req('/utility/launch',{service:'https://evil.example'},session)).status,400);
  assert.equal((await req('/utility/launch',{service:'kunju'},session,'https://wrong.example')).status,403);
@@ -173,8 +173,15 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  assert.equal((await req('/utility/verified-activity',{service:'maths',points:999},session)).status,503);
  assert.equal((await req('/dashboard',undefined,session)).data.points,utilityBalance.data.points);
  assert.equal((await req('/admin/utility',undefined,session)).status,403);
+ assert.equal((await req('/admin/utility/status',{service:'maths',status:'disabled',reason:'test'},session)).status,403);
+ assert.equal((await req('/utility/launch',{service:'radar'},session)).status,503);
  await pool.query("UPDATE community_members SET role='admin' WHERE id=$1",[memberId]);
  const utilityStats=await req('/admin/utility',undefined,session);assert.equal(utilityStats.status,200);assert.equal(utilityStats.data.items[0].launch_days,1);
+ assert.equal((await req('/admin/utility/status',{service:'radar',status:'available',reason:'test'},session)).status,400);
+ assert.equal((await req('/admin/utility/status',{service:'maths',status:'disabled',reason:'test'},session)).status,200);
+ assert.equal((await req('/utility/launch',{service:'maths'},session)).status,503);
+ assert.equal((await req('/admin/utility/status',{service:'maths',status:'available',reason:'restore'},session)).status,200);
+ assert.equal((await req('/admin/utility',undefined,session)).data.history.length,2);
  await pool.query("UPDATE community_members SET role='member' WHERE id=$1",[memberId]);
  // Stage 5 administration: deny members, verify audited actions and session revocation.
  assert.equal((await req('/admin/analytics')).status,401);
@@ -249,7 +256,7 @@ test('real PostgreSQL and HTTP authentication lifecycle',async()=>{
  assert.equal((await req('/announcements',undefined,session)).data.items.length,0);
  await pool.query("UPDATE community_members SET display_name='=1+1' WHERE id=$1",[referred]);
  const report=await req('/admin/export',{},session);assert.equal(report.status,200);assert.equal(report.data.rows,3);assert.ok(report.data.csv.includes("'=1+1"));assert.ok(!report.data.csv.includes('referred@example.test'));
- const audit=await req('/admin/audit',undefined,session);assert.equal(audit.status,200);assert.equal(audit.data.items.length,5);assert.ok(audit.data.rewards.length>=1);
+ const audit=await req('/admin/audit',undefined,session);assert.equal(audit.status,200);assert.equal(audit.data.items.length,7);assert.ok(audit.data.rewards.length>=1);
  await pool.query("UPDATE community_members SET role='member' WHERE id=$1",[memberId]);
  assert.equal((await req('/admin/analytics',undefined,session)).status,403);
  assert.match(login.data.member.uruId,/^URU-/);

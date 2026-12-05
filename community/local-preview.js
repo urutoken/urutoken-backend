@@ -16,7 +16,7 @@ async function start(){
  try{
  await root.query('CREATE SCHEMA '+schema);created=true;
  pool=new Pool({connectionString:url,ssl:false,options:'-c search_path='+schema});
- for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
+ for(const file of ['001_schema.sql','002_auth.sql','003_rewards.sql','004_admin.sql','005_utility.sql','006_compliance.sql','007_wallet.sql','008_purchase_history.sql','009_utility_catalog.sql'])await pool.query(fs.readFileSync(path.join(__dirname,file),'utf8'));
  const accounts=[];
  for(const role of ['member','admin']){
  const email=role+'@example.test',password=randomBytes(18).toString('hex');
