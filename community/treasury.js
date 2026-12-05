@@ -44,6 +44,14 @@ function mountTreasury(app,env=process.env){
  if(!tokenPending)tokenPending=tokenObserver.observeToken(tokenRpc).catch(()=>tokenObserver.empty('unavailable')).then(x=>{tokenCache=x;tokenUntil=Date.now()+60000;return x;}).finally(()=>{tokenPending=null;});
  res.json(await tokenPending);
  });
+ const vestingObserver=require('./vesting-observation');
+ let vestCache=null,vestUntil=0,vestPending=null;
+ app.get('/api/community/vesting',async(req,res)=>{
+ res.set('Cache-Control','no-store');
+ if(vestCache&&Date.now()<vestUntil)return res.json(vestCache);
+ if(!vestPending)vestPending=vestingObserver.observeVesting(tokenRpc).catch(()=>vestingObserver.empty('unavailable')).then(x=>{vestCache=x;vestUntil=Date.now()+60000;return x;}).finally(()=>{vestPending=null;});
+ res.json(await vestPending);
+ });
  let cached=null,until=0,pending=null;
  app.get('/api/community/treasury',async(req,res)=>{
  res.set('Cache-Control','no-store');

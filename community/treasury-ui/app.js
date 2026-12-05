@@ -40,5 +40,16 @@ async function refreshToken(){
  for(const w of o.wallets){line(out,w.label+' · observed balance: '+w.balance+' URU');link(out,w.address,'View address on Etherscan');}
  }catch{out.replaceChildren();status.textContent='Token observation unavailable. No live values shown.';}
 }
-async function refreshAll(){$('refresh').disabled=true;try{await Promise.all([refresh(),refreshLiquidity(),refreshToken()]);}finally{$('refresh').disabled=false;}}
+async function refreshVesting(){
+ const out=$('vestingObservation'),status=$('vestingObservationStatus');out.replaceChildren();status.textContent='Loading…';
+ try{const r=await fetch('/api/community/vesting',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();
+ if(d.status!=='observed'||d.chainId!==1||!Array.isArray(d.observed?.wallets)){status.textContent=d.status==='unconfigured'?'Live vesting RPC not configured.':'Live vesting observation unavailable.';return;}
+ const o=d.observed;status.textContent='Ethereum RPC schedule observation · not an independent lock audit';
+ line(out,'Finalized block: '+o.block);line(out,'Block time (UTC): '+new Date(o.blockTimestamp*1000).toISOString());line(out,'Block hash: '+o.blockHash);
+ for(const w of o.wallets){const card=document.createElement('div');card.className='liq-pool';line(card,w.label+' vesting','h3');
+ for(const [label,value] of [['Vesting address',w.address],['Current beneficiary / owner',w.owner],['Published initial beneficiary',w.publishedInitialBeneficiary],['Beneficiary matches source',w.beneficiaryMatchesSource?'Yes':'No'],['Start (UTC)',new Date(w.start*1000).toISOString()],['End (UTC)',new Date(w.end*1000).toISOString()],['Duration',w.durationDays+' days'],['Published allocation',w.documentedAllocation+' URU'],['Observed wallet balance',w.observedBalance+' URU'],['Released',w.released+' URU'],['Currently releasable',w.releasable+' URU'],['Schedule-unvested',w.scheduleUnvested+' URU'],['Vested total',w.vested+' URU'],['Balance plus released',w.balancePlusReleased+' URU'],['Allocation matches',w.allocationMatches?'Yes':'No'],['Runtime bytecode hash',w.bytecodeHash]])line(card,label+': '+value);
+ const p=document.createElement('progress');p.max=100;p.value=w.elapsedPercent;p.setAttribute('aria-label',w.label+' schedule elapsed');card.append(p);line(card,'Schedule elapsed: '+w.elapsedPercent+'%');link(card,w.address,'Vesting contract on Etherscan');link(card,w.owner,'Current beneficiary on Etherscan');out.append(card);}
+ }catch{out.replaceChildren();status.textContent='Vesting observation unavailable. No live values shown.';}
+}
+async function refreshAll(){$('refresh').disabled=true;try{await Promise.all([refresh(),refreshLiquidity(),refreshToken(),refreshVesting()]);}finally{$('refresh').disabled=false;}}
 $('refresh').addEventListener('click',refreshAll);refreshAll();
