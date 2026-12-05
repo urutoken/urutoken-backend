@@ -129,7 +129,8 @@ test('local preview runtime and browser verification',{timeout:120000},async()=>
  await page.locator('#logout').click();await page.locator('#access').waitFor({state:'visible'});
  await page.goto(base+'/community/treasury/');
  await waitText('#liqStatus',v=>v==='No verified blockchain snapshot available.');
- await waitText('#vestingObservationStatus',v=>v==='Live vesting RPC not configured.');assert.equal(await page.locator('#vestingObservation').textContent(),'');
+ await waitText('#vestingObservationStatus',v=>v==='Live vesting RPC not configured.');
+ await waitText('#proofStatus',v=>v==='Live treasury proof RPC not configured.');assert.equal(await page.locator('#proofMetrics').textContent(),'');assert.equal(await page.locator('#vestingObservation').textContent(),'');
  assert.match(await page.locator('#status').textContent(),/Documentation only/);
  await capture('treasury-liquidity-'+width);
  }

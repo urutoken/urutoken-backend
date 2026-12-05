@@ -51,5 +51,22 @@ async function refreshVesting(){
  const p=document.createElement('progress');p.max=100;p.value=w.elapsedPercent;p.setAttribute('aria-label',w.label+' schedule elapsed');card.append(p);line(card,'Schedule elapsed: '+w.elapsedPercent+'%');link(card,w.address,'Vesting contract on Etherscan');link(card,w.owner,'Current beneficiary on Etherscan');out.append(card);}
  }catch{out.replaceChildren();status.textContent='Vesting observation unavailable. No live values shown.';}
 }
-async function refreshAll(){$('refresh').disabled=true;try{await Promise.all([refresh(),refreshLiquidity(),refreshToken(),refreshVesting()]);}finally{$('refresh').disabled=false;}}
+async function refreshProof(){
+ const out=$('proofMetrics'),status=$('proofStatus');out.replaceChildren();status.textContent='Loading…';
+ try{const r=await fetch('/api/community/treasury-proof',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();
+ if(d.status!=='observed'||d.chainId!==1||!d.observed){status.textContent=d.status==='unconfigured'?'Live treasury proof RPC not configured.':'Live treasury proof unavailable.';return;}
+ const o=d.observed;status.textContent='Finalized Ethereum RPC observation · not an independent audit';
+ line(out,'Finalized block: '+o.block);line(out,'Block time (UTC): '+new Date(o.blockTimestamp*1000).toISOString());line(out,'Block hash: '+o.blockHash);
+ for(const [label,a] of [['Token contract owner',o.owner],['Configured presale treasury',o.treasury]]){
+ const card=document.createElement('div');card.className='liq-pool';line(card,label,'h3');if(!a){line(card,'Not configured — official treasury address requires separate confirmation.');out.append(card);continue;}
+ line(card,'Address: '+a.address);line(card,'ETH balance: '+a.eth);line(card,'URU balance: '+a.uru);line(card,'Safe interface: '+a.safeStatus);
+ if(a.safe){line(card,'Signature threshold: '+a.safe.threshold+' of '+a.safe.owners.length);line(card,'Reported Safe version: '+a.safe.version);line(card,'Safe nonce: '+a.safe.nonce);for(const owner of a.safe.owners){line(card,'Owner: '+owner);link(card,owner,'Owner on Etherscan');}}
+ link(card,a.address,'Account and transaction history on Etherscan');out.append(card);}
+ const liq=document.createElement('div');liq.className='liq-pool';line(liq,'Liquidity allocation wallet','h3');line(liq,'Token balance: '+o.wallet.balance+' URU (not pool reserves)');link(liq,o.wallet.address,'Liquidity wallet on Etherscan');out.append(liq);
+ line(out,'Uniswap V2 covered pairs: WETH, USDC, USDT','h3');if(!o.pools.length)line(out,'No pairs found in this limited factory search. Other pools and exchanges were not assessed.');
+ for(const p of o.pools){const card=document.createElement('div');card.className='liq-pool';line(card,'URU / '+p.symbol,'h3');for(const [label,value] of [['URU reserve',p.uruReserve],['Quote reserve',p.quoteReserve],['Two-sided reserves',p.hasTwoSidedReserves?'Yes':'No'],['LP supply',p.lpSupply],['Allocation-wallet LP balance',p.walletLp],['Wallet LP share',p.walletSharePercent===null?'Unavailable':p.walletSharePercent+'%'],['Zero-address LP balance',p.zeroAddressLp],['Dead-address LP balance',p.deadAddressLp],['Lock status','Unverified']])line(card,label+': '+value);link(card,p.address,'Pair contract and history on Etherscan');out.append(card);}
+ line(out,'Circulating supply: unverified. Market price: unverified.');
+ }catch{out.replaceChildren();status.textContent='Treasury proof unavailable. No live values shown.';}
+}
+async function refreshAll(){$('refresh').disabled=true;try{await Promise.all([refresh(),refreshLiquidity(),refreshToken(),refreshVesting(),refreshProof()]);}finally{$('refresh').disabled=false;}}
 $('refresh').addEventListener('click',refreshAll);refreshAll();

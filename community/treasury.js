@@ -52,6 +52,14 @@ function mountTreasury(app,env=process.env){
  if(!vestPending)vestPending=vestingObserver.observeVesting(tokenRpc).catch(()=>vestingObserver.empty('unavailable')).then(x=>{vestCache=x;vestUntil=Date.now()+60000;return x;}).finally(()=>{vestPending=null;});
  res.json(await vestPending);
  });
+ const proofObserver=require('./treasury-proof');
+ let proofCache=null,proofUntil=0,proofPending=null;
+ app.get('/api/community/treasury-proof',async(req,res)=>{
+ res.set('Cache-Control','no-store');
+ if(proofCache&&Date.now()<proofUntil)return res.json(proofCache);
+ if(!proofPending)proofPending=proofObserver.observeProof(tokenRpc,env.COMMUNITY_TREASURY_SAFE_ADDRESS).catch(()=>proofObserver.empty('unavailable')).then(x=>{proofCache=x;proofUntil=Date.now()+60000;return x;}).finally(()=>{proofPending=null;});
+ res.json(await proofPending);
+ });
  let cached=null,until=0,pending=null;
  app.get('/api/community/treasury',async(req,res)=>{
  res.set('Cache-Control','no-store');
