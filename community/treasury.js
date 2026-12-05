@@ -35,6 +35,15 @@ function mountTreasury(app,env=process.env){
  const request=new ethers.FetchRequest(url.href);request.timeout=8000;
  provider=new ethers.JsonRpcProvider(request,undefined,{batchMaxCount:1});
  }
+ const tokenObserver=require('./token-observation');
+ const tokenRpc=env.COMMUNITY_TREASURY_RPC_URL?tokenObserver.readOnlyRpc(env.COMMUNITY_TREASURY_RPC_URL):null;
+ let tokenCache=null,tokenUntil=0,tokenPending=null;
+ app.get('/api/community/token',async(req,res)=>{
+ res.set('Cache-Control','no-store');
+ if(tokenCache&&Date.now()<tokenUntil)return res.json(tokenCache);
+ if(!tokenPending)tokenPending=tokenObserver.observeToken(tokenRpc).catch(()=>tokenObserver.empty('unavailable')).then(x=>{tokenCache=x;tokenUntil=Date.now()+60000;return x;}).finally(()=>{tokenPending=null;});
+ res.json(await tokenPending);
+ });
  let cached=null,until=0,pending=null;
  app.get('/api/community/treasury',async(req,res)=>{
  res.set('Cache-Control','no-store');

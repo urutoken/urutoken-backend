@@ -1,4 +1,4 @@
-param([switch]$CheckOnly,[switch]$NoBrowser,[switch]$FullWebsiteTest)
+param([switch]$CheckOnly,[switch]$NoBrowser,[switch]$FullWebsiteTest,[switch]$LiveReadOnly)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $container = $null
@@ -40,14 +40,16 @@ try {
   $out = Join-Path $work 'stdout.txt'
   $err = Join-Path $work 'stderr.txt'
   # Only the local preview entrypoint is started. Do not load .env.
-  $process = Start-Process -FilePath $node -ArgumentList 'community/local-preview.js' -WorkingDirectory (Get-Location).Path -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
+  $previewArgs = @('community/local-preview.js')
+  if ($LiveReadOnly) { $previewArgs += '--live-read-only' }
+  $process = Start-Process -FilePath $node -ArgumentList $previewArgs -WorkingDirectory (Get-Location).Path -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
   $ready=$false
   for ($i=0; $i -lt 60; $i++) {
     if ($process.HasExited) { throw ('Preview exited: '+(Get-Content $err -Raw)) }
     if ((Test-Path $out) -and ((Get-Content $out -Raw) -match 'admin login:')) {
       try {
-        $r=Invoke-WebRequest -Uri 'http://127.0.0.1:8765/api/community/liquidity' -UseBasicParsing -TimeoutSec 2
-        if (($r.Content | ConvertFrom-Json).status -eq 'unconfigured') {$ready=$true;break}
+        $r=Invoke-WebRequest -Uri 'http://127.0.0.1:8765/api/community/preview-health' -UseBasicParsing -TimeoutSec 2
+        if (($r.Content | ConvertFrom-Json).local -eq $true) {$ready=$true;break}
       } catch {}
     }
     Start-Sleep -Seconds 1

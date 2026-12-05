@@ -43,7 +43,10 @@ async function start(){
  app.get('/preview-mail',(req,res)=>res.json(mail.map(m=>({email:m.email,purpose:m.purpose,link:origin+'/community/'+(m.purpose==='verify'?'verify':'reset')+'#token='+m.token}))));
  app.use('/api/buy',(req,res)=>res.sendStatus(503));
  app.use('/api/user',(req,res)=>res.sendStatus(503));
- mountTreasury(app,{COMMUNITY_ENV:'staging'});
+ // Fixed public endpoint, explicit CLI opt-in only. No .env or paid credentials.
+ const liveRead=process.argv.includes('--live-read-only');
+ mountTreasury(app,{COMMUNITY_ENV:'staging',...(liveRead?{COMMUNITY_TREASURY_RPC_URL:'https://ethereum-rpc.publicnode.com'}:{})});
+ app.get('/api/community/preview-health',(req,res)=>res.json({local:true,liveRead}));
  app.use('/community',(req,res,next)=>{res.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");next();});
  const ui=path.join(__dirname,'ui');
  app.get(['/community','/community/','/community/verify','/community/reset'],(req,res)=>res.sendFile(path.join(ui,'index.html')));

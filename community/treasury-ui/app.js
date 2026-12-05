@@ -30,5 +30,15 @@ async function refreshLiquidity(){
  for(const p of d.pools){const q=quotes[p.quote];if(!q||!/^0x[0-9a-f]{40}$/i.test(p.address)||[p.uruReserve,p.quoteReserve,p.lpSupply,p.walletLpBalance].some(x=>amount(x)===null))continue;const row=document.createElement('div');row.className='liq-pool';line(row,'URU / '+q,'h3');line(row,'URU reserve: '+p.uruReserve);line(row,q+' reserve: '+p.quoteReserve);line(row,'LP total supply: '+p.lpSupply);line(row,'Liquidity wallet LP balance: '+p.walletLpBalance);line(row,'Lock status: unverified');link(row,p.address,'Pool contract on Etherscan');pools.append(row);}
  }catch(e){metrics.replaceChildren();pools.replaceChildren();$('liqStatus').textContent='Liquidity snapshot unavailable. No live values shown.';}
 }
-async function refreshAll(){$('refresh').disabled=true;try{await Promise.all([refresh(),refreshLiquidity()]);}finally{$('refresh').disabled=false;}}
+async function refreshToken(){
+ const out=$('tokenObservation'),status=$('tokenObservationStatus');out.replaceChildren();status.textContent='Loading…';
+ try{const r=await fetch('/api/community/token',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();
+ if(d.status!=='observed'||d.chainId!==1||!d.observed){status.textContent=d.status==='unconfigured'?'Live RPC not configured.':'Live token observation unavailable.';return;}
+ const o=d.observed;status.textContent='Ethereum RPC observation · not an independent audit';
+ for(const [label,value] of [['Name',o.name],['Symbol',o.symbol],['Decimals',o.decimals],['Finalized block',o.block],['Block time (UTC)',new Date(o.blockTimestamp*1000).toISOString()],['Fetched at',o.fetchedAt],['Block hash',o.blockHash],['Runtime bytecode hash',o.bytecodeHash],['Current supply',o.totalSupply+' URU'],['Maximum supply constant',o.maxSupply+' URU'],['Difference from maximum',o.supplyDifference+' URU'],['Current owner',o.owner],['Owner code status',o.ownerType],['Owner matches published initial address',o.ownerMatchesSource?'Yes':'No'],['Current transaction limit',o.maxTx+' URU'],['Current wallet limit',o.maxWallet+' URU']])line(out,label+': '+value);
+ link(out,o.owner,'Owner address on Etherscan');
+ for(const w of o.wallets){line(out,w.label+' · observed balance: '+w.balance+' URU');link(out,w.address,'View address on Etherscan');}
+ }catch{out.replaceChildren();status.textContent='Token observation unavailable. No live values shown.';}
+}
+async function refreshAll(){$('refresh').disabled=true;try{await Promise.all([refresh(),refreshLiquidity(),refreshToken()]);}finally{$('refresh').disabled=false;}}
 $('refresh').addEventListener('click',refreshAll);refreshAll();
