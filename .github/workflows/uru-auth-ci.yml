@@ -1,7 +1,7 @@
 name: URU community authentication CI
 on:
   push:
-    branches: [development/uru-community-v3]
+    branches: [development/uru-community-v3, development/stage17a-founder-mfa]
     paths:
       - 'community/**'
       - 'routes/**'
@@ -40,7 +40,7 @@ jobs:
       - run: find community routes -name '*.js' -print0 | xargs -0 -r -n 1 node --check
       - run: sudo apt-get update -qq && sudo apt-get install -y postgresql-client-16
       - run: node community/backup-drill.js
-      - run: node --test community/auth.test.js community/auth.integration.test.js community/treasury.test.js community/token-observation.test.js community/vesting-observation.test.js community/treasury-proof.test.js community/infrastructure.test.js community/admin-mfa.test.js community/community-launch.test.js community/mfa-http.test.js community/presale-security.test.js community/advanced-security.test.js community/liquidity.test.js
+      - run: node --test community/auth.test.js community/auth.integration.test.js community/treasury.test.js community/token-observation.test.js community/vesting-observation.test.js community/treasury-proof.test.js community/infrastructure.test.js community/admin-mfa.test.js community/founder-provision.test.js community/community-launch.test.js community/mfa-http.test.js community/presale-security.test.js community/advanced-security.test.js community/liquidity.test.js
 
   preview:
     runs-on: ubuntu-24.04
